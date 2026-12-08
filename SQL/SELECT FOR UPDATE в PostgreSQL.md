@@ -87,6 +87,10 @@ INSERT INTO orders (user_id) VALUES (1);               -- ЖДЁТ, пока A �
 
 > [!seealso] Почему FOR UPDATE чаще всего избыточен — [статья на Хабре](https://habr.com/ru/companies/tantor/articles/940066/).
 
+- PostgreSQL устанавливает FOR UPDATE перед выполнением команды DELETE или перед командой UPDATE, которая изменяет значение в столбце, входящим в уникальный индекс, который не содержит выражений и не является частичным индексом;
+
+- PostgreSQL устанавливает FOR NO KEY UPDATE перед всеми остальными UPDATE;
+
 ---
 
 ### 1.3 SKIP LOCKED: очередь на таблице
@@ -294,7 +298,7 @@ def pay_with_advisory_lock(user_id: int):
         conn.execute("INSERT INTO payments (user_id) VALUES (%s)", (user_id,))
 ```
 
-Вторая транзакция ждёт на самом advisory-локе, поэтому её `count(*)` гарантированно видит результат чужого коммита. Подробнее — [про advisory locks](https://habr.com/ru/companies/karuna/articles/674730/).
+Вторая транзакция ждёт на самом advisory-локе, поэтому её `count(*)` гарантированно видит результат чужого коммита. Подробнее — [[Advisory locks]]
 
 ---
 
