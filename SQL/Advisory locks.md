@@ -395,22 +395,3 @@ SELECT pg_advisory_xact_lock(1, 42);   -- 1 = «платежи», 42 = user_id
 └─ Работу должен сделать «кто-то один», остальные пропускают?
     └─ try-варианты (не ждут)
 ```
-
----
-
-## Чек-лист
-
-- [ ] Лок = очередь, а не таймер: временные правила («60 секунд») хранятся в **данных**
-- [ ] Через pgBouncer в transaction-режиме только `*_xact_lock`
-- [ ] Сессионный лок: `unlock` в `finally`, помни про «накопление» повторных локов
-- [ ] Все участники берут лок на **одно и то же число** (договорённость в коде)
-- [ ] Строка в число: md5 → `bit(64)` → `bigint` (одинаково во всех сервисах)
-- [ ] Несколько локов → всегда в одном порядке
-- [ ] xact-лок не держим на долгие операции (держит соединение)
-- [ ] Для схемы «лок + count + insert» нужен `READ COMMITTED`
-- [ ] Диагностика: `pg_locks WHERE locktype = 'advisory'`, `granted = false` → ждущие
-
-## Документация
-
-- [Общее описание advisory locks](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS)
-- [Список функций](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS)
