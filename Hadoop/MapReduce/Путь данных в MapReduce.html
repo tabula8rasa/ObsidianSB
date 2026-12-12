@@ -1,0 +1,389 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Путь данных в MapReduce</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Пошаговая интерактивная презентация о том, как данные проходят через два последовательных задания Hadoop MapReduce на кластере из трёх узлов. Показывает блоки HDFS, память задач, локальные диски, shuffle и запись результата. Игрушечный набор заказов и товаров, листается кнопками или стрелками клавиатуры.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: заголовок задачи сверху, три карточки узлов в ряд, липкая панель навигации снизу. */
+:root{
+  --bg:#EDF0F3; --surface:#FFFFFF; --surface2:#F4F6F8; --fg:#16212C; --muted:#5B6B7A; --line:#D3DAE1;
+  --hdfs:#2B59C3; --ram:#1F7A55; --loc:#6A7380; --p0:#B8327A; --p1:#B86E00; --accent:#2B59C3;
+  --sans:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F161D; --surface:#17212B; --surface2:#1E2A36; --fg:#E6ECF2; --muted:#93A2B1; --line:#2B3948;
+  --hdfs:#7FA3FF; --ram:#5FD0A1; --loc:#9AA6B4; --p0:#F078B4; --p1:#F0B24A; --accent:#7FA3FF; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F161D; --surface:#17212B; --surface2:#1E2A36; --fg:#E6ECF2; --muted:#93A2B1; --line:#2B3948;
+  --hdfs:#7FA3FF; --ram:#5FD0A1; --loc:#9AA6B4; --p0:#F078B4; --p1:#F0B24A; --accent:#7FA3FF; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.55;margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main.wrap{padding-block:24px 28px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:clamp(1.5rem,3.2vw,2.1rem);line-height:1.15;margin:0;font-weight:800;letter-spacing:-.01em;text-wrap:balance}
+.lead{margin:6px 0 0;color:var(--muted);max-width:68ch}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.job{background:var(--fg);color:var(--bg);padding:2px 9px;border-radius:99px}
+h2{font-size:1.3rem;margin:0;line-height:1.25;text-wrap:balance;font-weight:800}
+.flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;font-weight:600}
+.flow span.pt{padding:2px 9px;border-radius:6px;border:1px solid var(--line);background:var(--surface2)}
+.flow .arrow{color:var(--muted)}
+.desc{display:flex;flex-direction:column;gap:8px;max-width:78ch}
+.desc p{margin:0}
+.zl{display:flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;font-weight:800;color:var(--muted);margin-bottom:6px}
+.zl:before{content:"";width:9px;height:9px;border-radius:2px;background:var(--c,var(--muted))}
+.hdfs{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;--c:var(--hdfs)}
+.files{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.file{border:1px solid var(--line);border-left:3px solid var(--hdfs);border-radius:8px;padding:8px 10px;background:var(--surface2);min-width:0}
+.fname{font-family:var(--mono);font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.fsub{font-size:12px;color:var(--muted);margin-bottom:5px}
+.nodes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:900px){.nodes{grid-template-columns:minmax(0,1fr)}}
+.node{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.nh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:800}
+.nh small{font-weight:500;color:var(--muted);font-size:11px}
+.zone{border:1px dashed var(--line);border-radius:8px;padding:9px 10px;min-width:0;border-left:3px solid var(--c);border-left-style:solid}
+.zone.blk{--c:var(--hdfs)}.zone.ram{--c:var(--ram)}.zone.loc{--c:var(--loc)}
+.item,.task,.lfile{margin-bottom:8px}
+.item:last-child,.task:last-child,.lfile:last-child{margin-bottom:0}
+.iname{font-family:var(--mono);font-size:11.5px;font-weight:600;margin-bottom:4px;overflow-wrap:anywhere}
+.task{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.task.done{opacity:.55}
+.tn{font-weight:800;font-size:13px}
+.tr{font-size:12px;color:var(--muted);margin-bottom:5px}
+.empty{font-size:12px;color:var(--muted);font-style:italic}
+.recs{display:flex;flex-wrap:wrap;gap:4px}
+.rec{font-family:var(--mono);font-size:11.5px;line-height:1.3;padding:2px 6px;border-radius:4px;border:1px solid var(--line);background:var(--surface);white-space:nowrap}
+.rec i{font-style:normal;font-size:9.5px;margin-left:5px;padding:0 4px;border-radius:3px;background:var(--line);color:var(--fg);font-weight:600}
+.rec.q0{border-color:var(--p0);background:color-mix(in srgb,var(--p0) 13%,var(--surface))}
+.rec.q1{border-color:var(--p1);background:color-mix(in srgb,var(--p1) 13%,var(--surface))}
+.rec.o{border-color:var(--hdfs);background:color-mix(in srgb,var(--hdfs) 13%,var(--surface))}
+.pl{font-size:11px;font-weight:800;margin:6px 0 3px}
+.pl.q0{color:var(--p0)}.pl.q1{color:var(--p1)}
+.grp{display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 8px;padding:6px 0;border-top:1px solid var(--line)}
+.grp:first-child{border-top:0;padding-top:0}
+.gk{font-family:var(--mono);font-weight:600;font-size:12px;padding-top:2px}
+.gout{grid-column:2;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.gnote{font-size:12px;color:var(--muted)}
+.flash{animation:fl .7s ease-out}
+@keyframes fl{from{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent)}to{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none}}
+.extra table{width:100%;border-collapse:collapse;font-size:13.5px}
+.extra th,.extra td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.extra th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.extra .tw{overflow-x:auto}
+.extra p{margin:10px 0 0;max-width:78ch}
+.legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend b{width:10px;height:10px;border-radius:2px;display:inline-block;background:var(--c)}
+.bar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);z-index:5;padding-bottom:env(safe-area-inset-bottom,0px)}
+.bar .wrap{display:flex;align-items:center;gap:12px;padding-block:10px}
+button{font:inherit;cursor:pointer}
+.nav{border:1px solid var(--line);background:var(--surface2);color:var(--fg);border-radius:8px;padding:8px 14px;font-weight:700}
+.nav.main{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.nav:disabled{opacity:.4;cursor:default}
+.nav:focus-visible,.dot:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dots{display:flex;gap:6px;flex:1;justify-content:center;flex-wrap:wrap;min-width:0}
+.dot{width:12px;height:12px;border-radius:99px;border:0;background:var(--line);padding:0}
+.dot.on{background:var(--accent);transform:scale(1.25)}
+.dot.sep{margin-left:8px}
+</style>
+<main class="wrap">
+  <header>
+    <h1>Путь данных в MapReduce</h1>
+    <p class="lead">Два задания подряд на кластере из трёх рабочих узлов. На каждом шаге видно, что лежит в HDFS, что в памяти задач и что на локальных дисках.</p>
+  </header>
+  <section class="panel" aria-live="polite">
+    <div class="meta"><span class="job" id="job"></span><span id="count"></span></div>
+    <h2 id="title"></h2>
+    <div class="flow" id="flow"></div>
+    <div class="desc" id="desc"></div>
+  </section>
+  <section class="hdfs"><div class="zl" style="--c:var(--hdfs)">HDFS: логическая файловая система</div><div class="files" id="files"></div></section>
+  <section class="nodes" id="nodes"></section>
+  <section class="panel extra" id="extra" hidden></section>
+  <div class="legend">
+    <span style="--c:var(--hdfs)"><b></b>Диск узла, часть HDFS</span>
+    <span style="--c:var(--ram)"><b></b>Память (RAM) контейнера</span>
+    <span style="--c:var(--loc)"><b></b>Локальный диск, не HDFS</span>
+    <span style="--c:var(--p0)"><b></b>Партиция для R0</span>
+    <span style="--c:var(--p1)"><b></b>Партиция для R1</span>
+    <span>Метка M0…M3 у записи: из какой map-задачи она пришла</span>
+  </div>
+</main>
+<div class="bar"><div class="wrap">
+  <button class="nav" id="prev" type="button">← Назад</button>
+  <div class="dots" id="dots"></div>
+  <button class="nav main" id="next" type="button">Дальше →</button>
+</div></div>
+<script>
+const R=(t,c,s)=>({t:t,c:c||'',s:s||''});
+const ORD=[[1,'p1',300,'GE'],[2,'p3',50,'GE'],[3,'p4',20,'DE'],[4,'p3',120,'DE'],
+[5,'p2',500,'GE'],[6,'p3',160,'DE'],[7,'p4',25,'GE'],[8,'p4',90,'US'],
+[9,'p3',40,'US'],[10,'p4',30,'US'],[11,'p1',100,'DE'],[12,'p3',55,'GE']];
+const PRD=[['p1','Electronics'],['p2','Electronics'],['p3','Clothing'],['p4','Books']];
+const BL={A:ORD.slice(0,4),B:ORD.slice(4,8),C:ORD.slice(8,12)};
+const part1=k=>(k==='p1'||k==='p3')?0:1;
+const part2=c=>c==='DE'?1:0;
+const raw=o=>R(o[0]+','+o[1]+','+o[3]+','+o[2]);
+const rawP=p=>R(p[0]+','+p[1]);
+const outc=x=>R(x.c+','+x.cat+','+x.sum,'o');
+const srt=a=>a.slice().sort((x,y)=>x.k<y.k?-1:x.k>y.k?1:0);
+const ck=(x,s)=>R(x.k+' → '+x.v,'q'+x.q,s);
+
+/* Job 1: ключ product_id */
+const J1IN={M0:BL.A,M1:BL.B,M2:BL.C};
+const M1L=['M0','M1','M2','M3'];
+function pairs1(m){
+  if(m==='M3')return PRD.map(p=>({k:p[0],v:'P·'+p[1],q:part1(p[0])}));
+  return J1IN[m].map(o=>({k:o[1],v:'O·'+o[3]+'·'+o[2],q:part1(o[1])}));
+}
+function red1(r){
+  const g={};
+  M1L.forEach(m=>srt(pairs1(m)).filter(x=>x.q===r).forEach(x=>{(g[x.k]=g[x.k]||[]).push({v:x.v,m:m});}));
+  return Object.keys(g).sort().map(k=>{
+    const ps=g[k].filter(x=>x.v[0]==='P'),os=g[k].filter(x=>x.v[0]==='O');
+    const cat=ps[0].v.slice(2),sums={};
+    os.forEach(x=>{const a=x.v.split('·');sums[a[1]]=(sums[a[1]]||0)+Number(a[2]);});
+    return {k:k,vals:ps.concat(os),out:Object.keys(sums).sort().map(c=>({c:c,cat:cat,sum:sums[c]}))};
+  });
+}
+const OUT1=[red1(0),red1(1)];
+const out1recs=r=>[].concat.apply([],OUT1[r].map(g=>g.out));
+
+/* Job 2: ключ country */
+function pairs2(m){return out1recs(m==='M0'?0:1).map(x=>({k:x.c,v:x.cat+'·'+x.sum,q:part2(x.c)}));}
+function red2(r){
+  const g={};
+  ['M0','M1'].forEach(m=>srt(pairs2(m)).filter(x=>x.q===r).forEach(x=>{(g[x.k]=g[x.k]||[]).push({v:x.v,m:m});}));
+  return Object.keys(g).sort().map(k=>{
+    const sums={};
+    g[k].forEach(x=>{const a=x.v.split('·');sums[a[0]]=(sums[a[0]]||0)+Number(a[1]);});
+    const names=Object.keys(sums).sort((a,b)=>sums[b]-sums[a]);
+    return {k:k,vals:g[k],note:names.map(n=>n+' '+sums[n]).join(' · '),out:[{c:k,cat:names[0],sum:sums[names[0]]}]};
+  });
+}
+const OUT2=[red2(0),red2(1)];
+const out2recs=r=>[].concat.apply([],OUT2[r].map(g=>g.out));
+
+/* Размещение по узлам */
+const J1NODE={M0:'n1',M3:'n1',M1:'n2',M2:'n3'};
+const J1ROLE={M0:'блок A',M1:'блок B',M2:'блок C',M3:'products.csv'};
+const J2NODE={M0:'n2',M1:'n3'};
+const RED1={0:'n2',1:'n3'},RED2={0:'n1',1:'n2'};
+const emptyS=()=>({n1:{blk:[],ram:[],loc:[]},n2:{blk:[],ram:[],loc:[]},n3:{blk:[],ram:[],loc:[]}});
+function blocks(s,compact){
+  s.n1.blk.push({name:'Блок A · orders.csv',recs:compact?null:BL.A.map(raw)},{name:'products.csv',recs:compact?null:PRD.map(rawP)});
+  s.n2.blk.push({name:'Блок B · orders.csv',recs:compact?null:BL.B.map(raw)});
+  s.n3.blk.push({name:'Блок C · orders.csv',recs:compact?null:BL.C.map(raw)});
+}
+function job1out(s){
+  s.n2.blk.push({name:'/out/job1/part-r-00000'});
+  s.n3.blk.push({name:'/out/job1/part-r-00001'});
+}
+function finalOut(s){
+  s.n1.blk.push({name:'/out/final/part-r-00000'});
+  s.n2.blk.push({name:'/out/final/part-r-00001'});
+}
+const inFiles=(full)=>[
+  {name:'/data/orders.csv',sub:full?'order_id, product_id, country, amount':'3 блока по 4 строки',recs:full?ORD.map(raw):null},
+  {name:'/data/products.csv',sub:full?'product_id, category':'1 блок',recs:full?PRD.map(rawP):null}];
+const job1Files=(withRecs)=>[
+  {name:'/out/job1/part-r-00000',sub:'выход reducer R0 (product_id: p1, p3)',recs:withRecs?out1recs(0).map(outc):null},
+  {name:'/out/job1/part-r-00001',sub:'выход reducer R1 (product_id: p2, p4)',recs:withRecs?out1recs(1).map(outc):null}];
+const finalFiles=()=>[
+  {name:'/out/final/part-r-00000',sub:'выход R0 (страны GE, US)',recs:out2recs(0).map(outc)},
+  {name:'/out/final/part-r-00001',sub:'выход R1 (страна DE)',recs:out2recs(1).map(outc)}];
+</script>
+<script>
+function mapTasks1(s,mode){
+  M1L.forEach(m=>{
+    const node=s[J1NODE[m]];
+    if(mode==='read')node.ram.push({name:m,role:'читает '+J1ROLE[m]+' с локального диска',recs:m==='M3'?PRD.map(rawP):J1IN[m].map(raw)});
+    if(mode==='emit')node.ram.push({name:m,role:'map() выдаёт пары в буфер',recs:pairs1(m).map(x=>ck(x))});
+    if(mode==='done')node.ram.push({name:m,role:'завершена, буфер сброшен',done:1});
+  });
+}
+function spill1(s){
+  M1L.forEach(m=>{
+    s[J1NODE[m]].loc.push({name:'file.out · '+m,parts:[0,1].map(r=>({label:'часть для R'+r,q:r,recs:srt(pairs1(m)).filter(x=>x.q===r).map(x=>ck(x))}))});
+  });
+}
+function reducers1(s,mode){
+  [0,1].forEach(r=>{
+    const t={name:'R'+r};
+    if(mode==='fetch'){t.role='получает партицию R'+r+' от всех map-задач';
+      t.recs=[].concat.apply([],M1L.map(m=>srt(pairs1(m)).filter(x=>x.q===r).map(x=>ck(x,m))));}
+    if(mode==='group'||mode==='reduce'){
+      t.role=mode==='group'?'слил куски, отсортировал, сгруппировал по ключу':'вызывает reduce() для каждой группы';
+      t.groups=OUT1[r].map(g=>({k:g.k,recs:g.vals.map(x=>R(x.v,'q'+r,x.m)),out:mode==='reduce'?g.out.map(outc):null}));}
+    if(mode==='done'){t.role='результат записан в HDFS';t.done=1;}
+    s[RED1[r]].ram.push(t);
+  });
+}
+const STEPS=[
+{job:'Задача',t:'Что мы считаем',flow:['CSV-файлы','HDFS'],
+ d:['Магазин хранит заказы и каталог товаров в HDFS. Для каждой страны нужно найти категорию, которая принесла больше всего выручки. В заказах категории нет, она есть только в каталоге, поэтому файлы придётся соединять.',
+    'Группировать нужно по двум разным ключам: сначала по product_id (чтобы подтянуть категорию), потом по country (чтобы выбрать лидера). Один MapReduce-job делает один shuffle, то есть одну группировку, поэтому заданий будет два.',
+    'Датасет игрушечный: 12 заказов и 4 товара. Формат заказа: order_id, product_id, country, amount.'],
+ hdfs:()=>inFiles(true),nodes:s=>{}},
+{job:'Подготовка',t:'Кластер и блоки HDFS',flow:['HDFS','диски трёх узлов'],
+ d:['HDFS режет файлы на блоки и раскладывает их по DataNode. В нашем примере блок вмещает 4 строки (в реальности 128 МБ). Репликацию (обычно ×3) не рисуем, чтобы схема осталась читаемой.',
+    'Важно: данные уже физически разнесены по узлам. Вычисления будут запускаться там, где лежат блоки, а не наоборот.'],
+ hdfs:()=>inFiles(false),nodes:s=>blocks(s)},
+{job:'Job 1 · ключ product_id',t:'Старт: по map-задаче на блок',flow:['диск узла (блок)','RAM map-задачи'],
+ d:['Клиент считает input split-ы: один блок, один split, одна map-задача. YARN запускает контейнеры на тех узлах, где лежат блоки (data locality).',
+    'Каждая задача построчно читает свой блок с локального диска в память. Данные пока в исходном виде. Файл products.csv тоже получает свою map-задачу, M3.'],
+ hdfs:()=>inFiles(false),nodes:s=>{blocks(s);mapTasks1(s,'read');}},
+{job:'Job 1 · ключ product_id',t:'Map: строки становятся парами «ключ → значение»',flow:['RAM (строки)','RAM (пары в буфере)'],
+ d:['Для заказа map() выдаёт пару product_id → (страна, сумма), для товара product_id → категория. Метки O и P нужны, чтобы reducer отличил заказ от строки каталога.',
+    'Для каждой пары фреймворк сразу вычисляет партицию: hash(ключ) mod 2. Цвет пары показывает, к какому reducer-у она поедет: p1 и p3 к R0, p2 и p4 к R1. Пока всё лежит в кольцевом буфере в памяти.'],
+ hdfs:()=>inFiles(false),nodes:s=>{blocks(s);mapTasks1(s,'emit');}},
+{job:'Job 1 · ключ product_id',t:'Конец map: сортировка и сброс на локальный диск',flow:['RAM (буфер)','локальный диск узла'],
+ d:['Когда map-задача закончила (или буфер заполнился на 80%), фреймворк сортирует пары по партиции и ключу и сбрасывает их в файл file.out на локальный диск узла.',
+    'Это не HDFS: файл не реплицируется и нужен только до конца job-а. В каждом файле лежит по одному куску для каждого reducer-а.'],
+ hdfs:()=>inFiles(false),nodes:s=>{blocks(s);mapTasks1(s,'done');spill1(s);}},
+{job:'Job 1 · ключ product_id',t:'Shuffle: reducer-ы забирают свои партиции',flow:['локальные диски map-задач','RAM reducer-а (по сети)'],
+ d:['Запускаются два reducer-а: R0 на узле N2 и R1 на узле N3. Каждый по HTTP забирает из каждого map-вывода только свою партицию. Метки M0…M3 показывают, откуда пришла запись.',
+    'Копирование стартует, когда готовы первые map-задачи, но здесь для простоты показан момент, когда все они закончились. Если reducer-у хватает памяти, пришедшее на диск не пишется.'],
+ hdfs:()=>inFiles(false),nodes:s=>{blocks(s);mapTasks1(s,'done');spill1(s);reducers1(s,'fetch');}},
+{job:'Job 1 · ключ product_id',t:'Барьер, слияние и группировка по ключу',flow:['RAM (куски от всех map)','RAM (группы по ключу)'],
+ d:['Reduce нельзя начинать, пока не завершилась последняя map-задача: любая из них может ещё выдать запись для любого ключа. Когда всё получено, reducer сливает куски в один отсортированный поток и режет его на группы по ключу.',
+    'Благодаря сортировке (secondary sort) запись каталога P стоит в группе первой, и reducer сразу знает категорию, ещё не видя заказов.'],
+ hdfs:()=>inFiles(false),nodes:s=>{blocks(s);mapTasks1(s,'done');spill1(s);reducers1(s,'group');}},
+{job:'Job 1 · ключ product_id',t:'Reduce: один вызов на каждую группу',flow:['группа в RAM','выходные записи'],
+ d:['Для каждого ключа вызывается reduce(): берёт категорию из P-записи, суммирует выручку заказов по странам и выдаёт тройку (страна, категория, выручка).',
+    'Пример: у p3 категория Clothing, а выручка по DE равна 120 + 160 = 280. Заказы одной страны, но разных товаров пока в разных группах и даже у разных reducer-ов.'],
+ hdfs:()=>inFiles(false),nodes:s=>{blocks(s);mapTasks1(s,'done');spill1(s);reducers1(s,'reduce');}},
+{job:'Job 1 · ключ product_id',t:'Результат записывается в HDFS',flow:['RAM reducer-а','HDFS (/out/job1)'],
+ d:['Каждый reducer пишет свой файл part-r-0000N в HDFS, первая реплика остаётся на его же узле. Сначала запись идёт во временный каталог, после успеха задачи файл переименовывается, затем создаётся _SUCCESS.',
+    'Локальные файлы map-задач удалены. Всё, что осталось от Job 1, лежит в HDFS.'],
+ hdfs:()=>inFiles(false).concat(job1Files(true)),nodes:s=>{blocks(s,true);job1out(s);reducers1(s,'done');}},
+{job:'Job 1 → Job 2',t:'Зачем нужен второй job',flow:['/out/job1','вход Job 2'],
+ d:['Сейчас данные сгруппированы по product_id. Лидера по странам так не найти: записи одной страны разбросаны по обоим файлам, например GE есть и в part-r-00000, и в part-r-00001.',
+    'Нужна новая группировка по country, то есть новый shuffle, а значит новый job. Его вход: два файла, которые только что записал Job 1. Между заданиями данные всегда проходят через HDFS.'],
+ hdfs:()=>inFiles(false).concat(job1Files(true)),nodes:s=>{blocks(s,true);job1out(s);}},
+];
+function mapTasks2(s,mode){
+  ['M0','M1'].forEach((m,i)=>{
+    const node=s[J2NODE[m]];
+    if(mode==='emit')node.ram.push({name:m,role:'читает part-r-0000'+i+' с локального диска и выдаёт пары',recs:pairs2(m).map(x=>ck(x))});
+    if(mode==='done')node.ram.push({name:m,role:'завершена, буфер сброшен',done:1});
+  });
+}
+function spill2(s){
+  ['M0','M1'].forEach(m=>{
+    s[J2NODE[m]].loc.push({name:'file.out · '+m,parts:[0,1].map(r=>({label:'часть для R'+r,q:r,recs:srt(pairs2(m)).filter(x=>x.q===r).map(x=>ck(x))}))});
+  });
+}
+function reducers2(s,mode){
+  [0,1].forEach(r=>{
+    const t={name:'R'+r};
+    if(mode==='fetch'){t.role='получает партицию R'+r+' от M0 и M1';
+      t.recs=[].concat.apply([],['M0','M1'].map(m=>srt(pairs2(m)).filter(x=>x.q===r).map(x=>ck(x,m))));}
+    if(mode==='reduce'){t.role='группирует по стране, суммирует, берёт максимум';
+      t.groups=OUT2[r].map(g=>({k:g.k,recs:g.vals.map(x=>R(x.v,'q'+r,x.m)),note:'суммы: '+g.note,out:g.out.map(outc)}));}
+    if(mode==='done'){t.role='результат записан в HDFS';t.done=1;}
+    s[RED2[r]].ram.push(t);
+  });
+}
+const J2='Job 2 · ключ country';
+const sumTable='<div class="tw"><table><thead><tr><th>Данные</th><th>Где лежат</th><th>Живут после job-а?</th></tr></thead><tbody>'
++'<tr><td>Входные блоки, результат Job 1, итог</td><td>HDFS: диски DataNode</td><td>Да, реплицируются</td></tr>'
++'<tr><td>Строки, пары в кольцевом буфере map</td><td>RAM контейнера</td><td>Нет</td></tr>'
++'<tr><td>file.out: отсортированный вывод map</td><td>Локальный диск узла, не HDFS</td><td>Нет, удаляется по окончании job-а</td></tr>'
++'<tr><td>Принятые партиции и группы в reducer-е</td><td>RAM (на диск только при нехватке памяти)</td><td>Нет</td></tr></tbody></table></div>'
++'<p>Каждый job проходит цикл «диск → память → локальный диск → сеть → память → HDFS». Два job-а означают две таких поездки, и между ними результат обязательно пишется в HDFS и читается обратно. Именно эта цена цепочек толкает людей к Spark, который держит промежуточные данные в памяти.</p>';
+STEPS.push(
+{job:J2,t:'Map: теперь ключ — страна',flow:['HDFS (/out/job1)','RAM map-задачи'],
+ d:['Два файла меньше блока, значит две map-задачи. Планировщик ставит их туда, где лежат файлы: M0 на N2, M1 на N3, и данные читаются с локального диска.',
+    'Map выдаёт пары страна → (категория, выручка). Партиция теперь по стране: GE и US идут к R0, DE к R1. Старые файлы Job 1 остаются в HDFS нетронутыми.'],
+ hdfs:()=>inFiles(false).concat(job1Files(true)),nodes:s=>{blocks(s,true);job1out(s);mapTasks2(s,'emit');}},
+{job:J2,t:'Конец map: сброс на локальный диск',flow:['RAM (буфер)','локальный диск узла'],
+ d:['То же, что в Job 1: пары сортируются по партиции и ключу и сбрасываются в file.out на локальный диск. Это снова временные данные, их нет в HDFS.'],
+ hdfs:()=>inFiles(false).concat(job1Files(false)),nodes:s=>{blocks(s,true);job1out(s);mapTasks2(s,'done');spill2(s);}},
+{job:J2,t:'Shuffle: записи одной страны собираются вместе',flow:['локальные диски map-задач','RAM reducer-а (по сети)'],
+ d:['R0 запускается на N1, R1 на N2. Они забирают свои партиции у M0 и M1. Теперь все записи по GE и US лежат у R0, а все записи по DE у R1, хотя в файлах Job 1 они были перемешаны.',
+    'Это главный смысл shuffle: один и тот же ключ из любых источников встречается на одном узле.'],
+ hdfs:()=>inFiles(false).concat(job1Files(false)),nodes:s=>{blocks(s,true);job1out(s);mapTasks2(s,'done');spill2(s);reducers2(s,'fetch');}},
+{job:J2,t:'Барьер, группировка и reduce: выбираем лидера',flow:['RAM (куски)','RAM (группы → результат)'],
+ d:['После барьера reducer группирует записи по стране, складывает выручку по одинаковым категориям и оставляет максимум. Для GE: Electronics 300 + 500 = 800 против Clothing 105 и Books 25.',
+    'Одна группа должна целиком поместиться в обработку одного reducer-а. Если бы одна страна содержала почти все записи, этот reducer стал бы узким местом (data skew).'],
+ hdfs:()=>inFiles(false).concat(job1Files(false)),nodes:s=>{blocks(s,true);job1out(s);mapTasks2(s,'done');spill2(s);reducers2(s,'reduce');}},
+{job:J2,t:'Итог записывается в HDFS',flow:['RAM reducer-а','HDFS (/out/final)'],
+ d:['Каждый reducer пишет свой файл. Локальные файлы map-задач удалены, память освобождена. Результат: лидер по выручке в каждой стране.'],
+ hdfs:()=>inFiles(false).concat(job1Files(false),finalFiles()),nodes:s=>{blocks(s,true);job1out(s);finalOut(s);reducers2(s,'done');}},
+{job:'Итог',t:'Где жили данные на каждом шаге',flow:['HDFS','HDFS'],
+ d:['Вся цепочка выглядит так: HDFS → map → локальный диск → сеть → reduce → HDFS, дважды подряд. Отдельно стоит запомнить три «хранилища» и что для каждого происходит с данными.'],
+ hdfs:()=>inFiles(false).concat(job1Files(false),finalFiles()),nodes:s=>{blocks(s,true);job1out(s);finalOut(s);},extra:sumTable}
+);
+
+/* ---------- отрисовка ---------- */
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const chip=r=>'<span class="rec '+r.c+'">'+esc(r.t)+(r.s?'<i>'+r.s+'</i>':'')+'</span>';
+const recsH=a=>a&&a.length?'<div class="recs">'+a.map(chip).join('')+'</div>':'';
+const NN={n1:'Узел N1',n2:'Узел N2',n3:'Узел N3'};
+let cur=0,prev=null;
+function ramH(a){
+  if(!a.length)return '<div class="empty">контейнеры не запущены</div>';
+  return a.map(t=>{
+    let body=recsH(t.recs);
+    if(t.groups)body=t.groups.map(g=>'<div class="grp"><div class="gk">'+g.k+'</div><div>'+recsH(g.recs)+'</div>'
+      +(g.note?'<div class="gout" style="grid-column:2"><span class="gnote">'+esc(g.note)+'</span></div>':'')
+      +(g.out?'<div class="gout">→ reduce выдаёт '+g.out.map(chip).join('')+'</div>':'')+'</div>').join('');
+    return '<div class="task'+(t.done?' done':'')+'"><div class="tn">'+t.name+'</div><div class="tr">'+esc(t.role)+'</div>'+body+'</div>';
+  }).join('');
+}
+function blkH(a){return a.length?a.map(b=>'<div class="item"><div class="iname">'+esc(b.name)+'</div>'+recsH(b.recs)+'</div>').join(''):'<div class="empty">пусто</div>';}
+function locH(a){return a.length?a.map(f=>'<div class="lfile"><div class="iname">'+esc(f.name)+'</div>'
+  +f.parts.map(p=>'<div class="pl q'+p.q+'">'+p.label+'</div>'+recsH(p.recs)).join('')+'</div>').join(''):'<div class="empty">пусто</div>';}
+function render(){
+  const st=STEPS[cur],s=emptyS();st.nodes(s);
+  $('job').textContent=st.job;$('count').textContent='Шаг '+(cur+1)+' из '+STEPS.length;
+  $('title').textContent=st.t;
+  $('flow').innerHTML='<span class="pt">'+esc(st.flow[0])+'</span><span class="arrow">→</span><span class="pt">'+esc(st.flow[1])+'</span>';
+  $('desc').innerHTML=st.d.map(p=>'<p>'+esc(p)+'</p>').join('');
+  const files=st.hdfs();
+  const fh=files.map(f=>'<div class="file"><div class="fname">'+esc(f.name)+'</div><div class="fsub">'+esc(f.sub)+'</div>'+recsH(f.recs)+'</div>').join('');
+  const cache={files:fh};
+  $('files').innerHTML=fh;
+  const nh=['n1','n2','n3'].map(id=>{
+    const n=s[id],z={blk:blkH(n.blk),ram:ramH(n.ram),loc:locH(n.loc)};
+    Object.keys(z).forEach(k=>cache[id+k]=z[k]);
+    const cl=k=>(prev&&prev[id+k]!==z[k]?' flash':'');
+    return '<div class="node"><div class="nh">'+NN[id]+'<small>DataNode + NodeManager</small></div>'
+     +'<div class="zone blk'+cl('blk')+'"><div class="zl" style="--c:var(--hdfs)">Диск · блоки HDFS</div>'+z.blk+'</div>'
+     +'<div class="zone ram'+cl('ram')+'"><div class="zl" style="--c:var(--ram)">Память · контейнеры</div>'+z.ram+'</div>'
+     +'<div class="zone loc'+cl('loc')+'"><div class="zl" style="--c:var(--loc)">Локальный диск · не HDFS</div>'+z.loc+'</div></div>';
+  }).join('');
+  $('nodes').innerHTML=nh;
+  const ex=$('extra');ex.hidden=!st.extra;ex.innerHTML=st.extra||'';
+  prev=cache;
+  $('prev').disabled=cur===0;$('next').disabled=cur===STEPS.length-1;
+  document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('on',i===cur));
+}
+function go(i,fromHash){
+  cur=Math.max(0,Math.min(STEPS.length-1,i));render();
+  if(!fromHash){try{history.replaceState(null,'','#step-'+(cur+1));}catch(e){}}
+}
+(function init(){
+  let lastJob='';
+  $('dots').innerHTML=STEPS.map((s,i)=>{
+    const sep=(s.job.charAt(0)!==lastJob&&i>0)?' sep':'';lastJob=s.job.charAt(0);
+    return '<button type="button" class="dot'+sep+'" aria-label="Шаг '+(i+1)+': '+esc(s.t)+'" title="'+(i+1)+'. '+esc(s.t)+'"></button>';
+  }).join('');
+  document.querySelectorAll('.dot').forEach((d,i)=>d.addEventListener('click',()=>go(i)));
+  $('prev').addEventListener('click',()=>go(cur-1));
+  $('next').addEventListener('click',()=>go(cur+1));
+  document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1);});
+  const fromHash=()=>{const m=/^#step-(\d+)$/.exec(location.hash);return m?Number(m[1])-1:0;};
+  window.addEventListener('hashchange',()=>go(fromHash(),true));
+  go(fromHash(),true);
+})();
+</script>
+
+</body></html>
