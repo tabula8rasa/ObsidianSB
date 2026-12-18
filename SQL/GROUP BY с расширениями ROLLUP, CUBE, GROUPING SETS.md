@@ -141,7 +141,7 @@ ORDER BY region, product;
 Это по смыслу почти то же, что `CUBE(region, product)`, потому что ты явно перечислил все 4 нужных набора группировки. Но сила `GROUPING SETS` в том, что можно взять только нужные комбинации. Например:
 
 ```sql
-SELECT region, product, SUM(amount)
+SELECT region, pro# EP4duct, SUM(amount)
 FROM sales
 GROUP BY GROUPING SETS (
     (region, product),
