@@ -212,4 +212,4 @@ version field
 
 MongoDB не создаёт такое пользовательское версионирование автоматически. Поле `version` и обработку конфликта реализует приложение.
 
-Могу также сделать связанную заметку **`Optimistic Locking vs Pessimistic Locking vs MVCC`**.
+Могу также сделать связанную заметку **`Optimistic Locking vs Pessimistic Locking vs MVCC`**.1
