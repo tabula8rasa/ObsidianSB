@@ -738,3 +738,317 @@ sys.modules = {
 **Все описанные действия выполнялись машинным кодом CPython. Ни одной инструкции байт-кода твоей программы ещё не было выполнено.**
 
 Следующая задача интерпретатора — создать механизм, позволяющий импортировать остальные модули. Для этого он приступает к загрузке `_frozen_importlib`.
+
+Разберём, где физически находятся модули на твоём Linux с CPython 3.14.
+
+Главное различие — в каком виде хранится реализация модуля на диске.
+
+|Тип модуля|В каком виде хранится|Где находится|
+|---|---|---|
+|Built-in|Машинный код|Исполняемый файл Python или `libpython.so`|
+|Frozen|Сериализованный объект байт-кода|Исполняемый файл Python или `libpython.so`|
+|Path-based|`.py`, `.pyc`, `.so`, ZIP-архивы|Директории и архивы из `sys.path`|
+
+## **Файловая система Linux**
+
+`/usr/bin/python3.14`
+
+Исполняемый файл ELF
+
+`libpython3.14.so`
+
+Разделяемая библиотека CPython — при динамической сборке
+
+**Built-in**
+
+Машинный код
+
+`sys`
+
+`builtins`
+
+`_imp`
+
+`posix`
+
+**Frozen**
+
+Встроенные данные байт-кода
+
+`_frozen_importlib`
+
+`_frozen_importlib_external`
+
+`zipimport`
+
+`os`
+
+`/usr/lib/python3.14/`
+
+**Path-based**
+
+```
+├── encodings/
+│   ├── __init__.py
+│   └── utf_8.py
+├── importlib/
+├── json/
+├── lib-dynload/
+└── site-packages/
+```
+
+Логическая схема размещения. Конкретное расположение бинарных компонентов зависит от сборки CPython.
+
+## **1. Built-in modules**
+
+Начнём с поиска самого интерпретатора.
+
+```
+which python3
+```
+
+Посмотрим реальный путь, раскрыв символические ссылки:
+
+```
+readlink -f "$(which python3)"
+```
+
+Посмотрим динамические библиотеки, от которых зависит исполняемый файл:
+
+```
+ldd "$(which python3)"
+```
+
+Если в выводе присутствует `libpython3.14.so.1.0`, перед тобой разделяемая библиотека CPython. Она содержит скомпилированные компоненты интерпретатора.
+
+### **Как посмотреть список встроенных модулей**
+
+Открой Python:
+
+```
+import sys
+
+print(*sys.builtin_module_names, sep="\n")
+```
+
+Среди них:
+
+- `sys`
+    
+- `builtins`
+    
+- `_imp`
+    
+- `_io`
+    
+- `_thread`
+    
+- `marshal`
+    
+- `posix`
+    
+
+Попробуй:
+
+```
+import builtins
+
+print(builtins.__spec__.origin)
+```
+
+Результат:
+
+```
+built-in
+```
+
+А затем:
+
+```
+print(builtins.__file__)
+```
+
+Получишь `AttributeError`, поскольку у этого модуля нет отдельного файла.
+
+### **Где лежали исходники до компиляции**
+
+В репозитории CPython:
+
+|Модуль|Исходный файл|
+|---|---|
+|`sys`|`Python/sysmodule.c`|
+|`builtins`|`Python/bltinmodule.c`|
+|`_imp`|`Python/import.c`|
+|`marshal`|`Python/marshal.c`|
+|`posix`|`Modules/posixmodule.c`|
+|`_thread`|`Modules/_threadmodule.c`|
+
+Они компилируются при сборке CPython. Установленный интерпретатор не нуждается в этих исходных C-файлах.
+
+## **2. Frozen modules**
+
+Эти модули написаны на Python, но скомпилированы в байт-код ещё при сборке CPython. Полученные данные встраиваются в бинарный компонент интерпретатора.
+
+GitHub
+
+`Lib/importlib/_bootstrap.py`
+
+Исходный Python-код
+
+Компиляция и сериализация при сборке CPython
+
+Массив байтов в C-заголовке
+
+`Python/frozen_modules/importlib._bootstrap.h`
+
+Бинарный компонент CPython
+
+Встроенный замороженный код
+
+При запуске Python
+
+Объект модуля `_frozen_importlib`
+
+Создаётся в памяти и попадает в sys.modules
+
+### **Посмотреть все frozen-модули**
+
+```
+import _imp
+
+print(*_imp._frozen_module_names(), sep="\n")
+```
+
+`_imp._frozen_module_names()` — внутренний метод CPython, который возвращает имена замороженных модулей.
+
+### **Посмотреть исходный Python-код**
+
+Выполни в терминале:
+
+```
+ls /usr/lib/python3.14/importlib/
+```
+
+Открой исходный код:
+
+```
+less /usr/lib/python3.14/importlib/_bootstrap.py
+```
+
+Или:
+
+```
+less /usr/lib/python3.14/importlib/_bootstrap_external.py
+```
+
+|Frozen-модуль|Соответствующий исходник|
+|---|---|
+|`_frozen_importlib`|`importlib/_bootstrap.py`|
+|`_frozen_importlib_external`|`importlib/_bootstrap_external.py`|
+|`os`|`os.py`|
+|`abc`|`abc.py`|
+|`stat`|`stat.py`|
+|`zipimport`|`zipimport.py`|
+
+**Наличие исходного** `.py` **файла не означает, что Python использовал его при импорте.**
+
+Проверь:
+
+```
+import os
+
+print(os.__file__)
+print(os.__spec__.origin)
+```
+
+В твоей конфигурации, судя по предыдущему журналу запуска:
+
+```
+/usr/lib/python3.14/os.py
+frozen
+```
+
+`__file__` указывает на соответствующий файл исходного кода, а `__spec__.origin` показывает источник загрузки модуля.
+
+## **3. Path-based modules**
+
+Эти модули загружаются из файлов или архивов через систему поиска по путям.
+
+Python 3.14.10 documentation
+
+Посмотри директории поиска:
+
+```
+import sys
+
+print(*sys.path, sep="\n")
+```
+
+Посмотри содержимое стандартной библиотеки:
+
+```
+ls -lah /usr/lib/python3.14/
+```
+
+Скомпилированные расширения:
+
+```
+ls -lah /usr/lib/python3.14/lib-dynload/
+```
+
+Сторонние библиотеки:
+
+```
+ls -lah /usr/lib/python3.14/site-packages/
+```
+
+Здесь есть три основных формата:
+
+|Формат|Содержимое|Loader|
+|---|---|---|
+|`.py`|Исходный Python-код|`SourceFileLoader`|
+|`.pyc`|Сериализованный объект кода|`SourcelessFileLoader` при прямой загрузке без исходника|
+|`.so`|Машинный код расширения|`ExtensionFileLoader`|
+
+При наличии `.py` файла `SourceFileLoader` также умеет использовать его кэшированный `.pyc`.
+
+## **4. Практика — определяем источник любого модуля**
+
+Выполни следующий код:
+
+```
+from importlib.util import find_spec
+
+modules = [
+    "sys",
+    "builtins",
+    "_imp",
+    "_frozen_importlib",
+    "os",
+    "abc",
+    "encodings",
+    "json",
+    "math",
+]
+
+for name in modules:
+    spec = find_spec(name)
+
+    print(f"{name:25} {spec.origin}")
+```
+
+Ты увидишь три категории результатов:
+
+```
+sys                       built-in
+builtins                  built-in
+_imp                      built-in
+_frozen_importlib         frozen
+os                        frozen
+abc                       frozen
+encodings                 /usr/lib/python3.14/encodings/__init__.py
+```
+
+Для `json` и `math` программа выведет источники из твоей конкретной сборки.
+
+**Запомни** `__spec__.origin` **— это основной атрибут, который мы будем использовать для определения источника модуля при дальнейшем изучении системы импорта.**
