@@ -315,23 +315,6 @@ double
 bytes
 string
 ```
-
-## int
-
-32-bit signed integer.
-
-## long
-
-64-bit signed integer.
-
-## bytes
-
-Произвольные bytes.
-
-## string
-
-Unicode string, binary encoding использует UTF-8.
-
 ---
 
 # 8. Complex types
