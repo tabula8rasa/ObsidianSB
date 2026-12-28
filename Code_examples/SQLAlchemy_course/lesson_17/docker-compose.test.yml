@@ -1,0 +1,19 @@
+name: lesson_17_test
+services:
+  test-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: bank_test
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank_test_local
+    ports:
+      - "127.0.0.1:${TEST_POSTGRES_PORT:-55457}:5432"
+    volumes:
+      - bank_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+volumes:
+  bank_test_data:
