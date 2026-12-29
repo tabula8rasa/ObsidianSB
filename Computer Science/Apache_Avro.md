@@ -1,13 +1,16 @@
 ---
+title: "Apache Avro"
+aliases:
+  - "Avro"
+  - "Avro serialization and schema evolution"
 tags:
   - avro
   - serialization
   - schema
   - kafka
   - data-engineering
-aliases:
-  - Avro serialization and schema evolution
 ---
+
 # Apache Avro
 
 **Apache Avro** is a system for serializing structured data using a schema. The schema describes how to turn a record into bytes and how to read those bytes when the application has changed.

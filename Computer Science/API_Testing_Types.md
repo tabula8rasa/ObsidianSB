@@ -1,102 +1,64 @@
-API можно проверять на разных уровнях: от простого ответа сервиса до нагрузки, безопасности и устойчивости к некорректным данным.
-
-![[Pasted image 20260812112424.png]]
-
+---
+title: "Types of API Testing"
+aliases:
+  - "API Testing Types"
+  - "API Testing"
+tags:
+  - api
+  - testing
+  - api-testing
 ---
 
-## 1. Smoke Testing
+# Types of API Testing
 
-**Smoke testing** — быстрая проверка того, что API вообще работает и основные endpoint'ы доступны.
+**API testing** checks how an application programming interface (API) behaves when a client sends a request. Choose the test by asking what could go wrong.
 
-Обычно проверяют:
+Suppose `POST /orders` returns `201 Created`. The order might still have the wrong total, the payment might be missing, or another customer might be able to read the receipt. Each failure calls for a different check.
 
-- сервис запускается;
-- критические endpoint'ы отвечают;
-- нет очевидных `5xx` ошибок;
-- базовые зависимости доступны.
+![[Pasted image 20260812112424.png|1000]]
 
-Пример:
+## Choosing a test
 
-```http
-GET /health
-```
+| Test type | Question to answer | Evidence to check |
+| --- | --- | --- |
+| Smoke | Is the deployed service ready for basic requests? | Health status and a critical endpoint |
+| Functional | Did the customer pay the right amount? | An independently calculated total |
+| Contract | Can the client still interpret the response? | Required fields, types, status codes, and errors |
+| Integration | Did the services agree on the order? | Reservation, payment, stored order, and notification |
+| Regression | Did the latest change break an existing workflow? | Results of previously passing scenarios |
+| Load | Can the API sustain expected traffic? | Latency, throughput, and error rate at the target load |
+| Stress | What happens beyond capacity? | First signs of overload and recovery time |
+| Security | Can customers access only their own orders? | Access decisions and the data actually returned |
+| Fuzz | How does the API handle unexpected input? | Bounded responses and unchanged state after rejection |
 
-Ожидаемый ответ:
+These categories overlap. A test that checks a discount calculation is a **functional test**. Run it after every pricing change and it also serves as a **regression test**.
 
-```http
-200 OK
-```
+## Checking a release
 
-Главный вопрос:
+### Smoke testing
 
-> API вообще жив и способен обрабатывать базовые запросы?
-
-Smoke-тесты обычно запускаются первыми после деплоя.
-
----
-
-## 2. Functional Testing
-
-**Functional testing** проверяет, правильно ли API выполняет бизнес-логику согласно требованиям.
-
-Проверяется не только HTTP status code, но и содержимое ответа.
-
-Например:
+Run a small set of fast checks immediately after deployment. Start with the health endpoint.
 
 ```http
-POST /orders
+GET /health HTTP/1.1
+Host: shop.example
 ```
 
-Нужно проверить:
+For this service, a healthy instance responds with `200 OK`. Then request a known product with `GET /products/123` and check that the response contains product `123`.
 
-- правильно ли рассчитана итоговая стоимость;
-- применена ли скидка;
-- правильно ли рассчитан налог;
-- корректный ли статус заказа;
-- сохранены ли нужные данные.
+A health endpoint might only report that the process is running. The product lookup also exercises routing and the catalog dependency. If either check times out or returns a server error, investigate the deployment before running the longer suite.
 
-Схема:
+### Regression testing
 
-```text
-Request
-   ↓
-API
-   ↓
-Actual Response
-   ↓
-сравнение
-   ↓
-Expected Result
-```
+Suppose a release changes how discounts work. Rerun the existing tests for full-price orders, discounted orders, payments, refunds, and order history. Include workflows that share the changed pricing logic.
 
-Главный вопрос:
+For example, an order placed before the release should still show its original total in the customer's history. Recalculating it with today's discount rules would change a past transaction. Keep this scenario in the automated regression suite.
 
-> Делает ли endpoint именно то, что должен?
+## Checking an order from request to receipt
 
----
+### Contract testing
 
-## 3. Contract Testing
-
-**Contract testing** проверяет соответствие API заранее определённому контракту.
-
-Контракт может описывать:
-
-- endpoint'ы;
-- HTTP-методы;
-- поля request;
-- поля response;
-- типы данных;
-- обязательные поля;
-- допустимые ошибки;
-- статус-коды.
-
-Например:
-
-```http
-GET /products/{id}
-```
-
-Контракт ожидает:
+A **contract** defines what a consumer can send and what it can expect from the provider. For `GET /products/{id}`, assume the contract requires an integer `id`, a string `name`, and a numeric `price` on a successful response.
 
 ```json
 {
@@ -106,298 +68,130 @@ GET /products/{id}
 }
 ```
 
-Тест проверяет, что API внезапно не начал возвращать несовместимую структуру.
+Changing `price` to `"100"` breaks the agreed type. Changing it to `110` still satisfies the type constraint. To catch an incorrect price, the test also needs an independent source for the expected value.
 
-Контракт может быть описан через:
+Check the method, path, request parameters, required fields, successful responses, and documented errors. For example, verify that an unknown product returns the agreed status and error body.
 
-```text
-OpenAPI
-Protobuf
-Avro Schema
-Thrift IDL
-JSON Schema
-```
+OpenAPI can describe HTTP operations and responses. JSON Schema can describe the structure of a JSON body. Other systems may define their messages with Protocol Buffers, an [[Apache_Avro|Avro schema]], or the [[Apache Thrift|Thrift interface definition language]]. Check the parts of the agreement the client actually depends on.
 
-Главный вопрос:
+### Functional testing
 
-> Соответствуют ли request и response договорённости между consumer и provider?
-
----
-
-## 4. Integration Testing
-
-**Integration testing** проверяет взаимодействие нескольких сервисов и компонентов.
-
-Например создание заказа может выглядеть так:
-
-```text
-Client
-  ↓
-Order API
-  ↓
-Inventory API
-  ↓
-Payment API
-  ↓
-Notification API
-```
-
-Тест может проверить, что после:
+A **functional test** checks a business rule against a known result. For this example, the product costs 100 US dollars per unit, the customer has a 10% discount, and the shop charges 5% tax on the discounted subtotal.
 
 ```http
-POST /orders
-```
+POST /orders HTTP/1.1
+Host: shop.example
+Content-Type: application/json
 
-произошло всё необходимое:
-
-```text
-товар зарезервирован
-↓
-платёж подтверждён
-↓
-заказ сохранён
-↓
-уведомление отправлено
-```
-
-Главный вопрос:
-
-> Правильно ли несколько систем работают вместе?
-
----
-
-## 5. Regression Testing
-
-**Regression testing** проверяет, что после изменений старая функциональность продолжает работать.
-
-Например разработчик добавил новую систему скидок:
-
-```text
-v1
-↓
-изменение логики скидок
-↓
-v2
-```
-
-После этого нужно повторно проверить:
-
-```text
-создание заказа
-оплату
-возвраты
-историю заказов
-расчёт стоимости
-```
-
-Даже если эти части напрямую не изменялись.
-
-Обычно для этого существует набор автоматизированных тестов:
-
-```text
-Regression Suite
-```
-
-Главный вопрос:
----
-> Не сломали ли новые изменения то, что раньше уже работало?
-
----
-
-## 6. Load Testing
-
-**Load testing** проверяет работу API под ожидаемой или высокой, но реалистичной нагрузкой.
-
-Например:
-
-```text
-1000 одновременных пользователей
-```
-
-или:
-
-```text
-5000 requests/sec
-```
-
-Для генерации нагрузки могут использоваться:
-
-```text
-k6
-JMeter
-Gatling
-Locust
-```
-
-Измеряют:
-
-- latency;
-- throughput;
-- requests/sec;
-- error rate;
-- CPU;
-- RAM;
-- использование БД и других зависимостей.
-
-Часто смотрят не только среднее время ответа, но и percentiles:
-
-```text
-p50
-p95
-p99
-```
-
-Например:
-
-```text
-p95 latency < 300 ms
-error rate < 1%
-```
-
-Главный вопрос:
-
-> Справляется ли API с ожидаемым количеством запросов?
-
----
-
-## 7. Stress Testing
-
-**Stress testing** похож на load testing, но нагрузку намеренно увеличивают выше нормальной.
-
-Например:
-
-```text
-1000 req/s
-↓
-3000 req/s
-↓
-5000 req/s
-↓
-10000 req/s
-↓
-...
-```
-
-Пока система не начнёт деградировать.
-
-Могут появиться:
-
-```text
-429 Too Many Requests
-timeouts
-5xx
-рост latency
-исчерпание connection pool
-перегрузка CPU/RAM
-```
-
-Цель — найти:
-
-```text
-breaking point
-```
-
-Также важно проверить, ломается ли система полностью или деградирует контролируемо.
-
-Главный вопрос:
-
-> Где предел API и как оно ведёт себя после превышения этого предела?
-
----
-
-## 8. Security Testing
-
-**Security testing** проверяет защищённость API.
-
-Проверяются:
-
-- authentication;
-- authorization;
-- access control;
-- обработка пользовательского ввода;
-- утечки данных;
-- работа токенов;
-- права разных пользователей;
-- injection-атаки;
-- неправильный доступ к чужим ресурсам.
-
-Например:
-
-```text
-User A
-↓
-GET /users/B/orders
-```
-
-Если пользователь `A` не имеет права видеть заказы пользователя `B`, API должно вернуть, например:
-
-```http
-403 Forbidden
-```
-
-Главный вопрос:
-
-> Может ли пользователь получить или изменить то, к чему у него не должно быть доступа?
-
----
-
-## 9. Fuzz Testing
-
-**Fuzz testing** — отправка большого количества необычных, случайных или намеренно некорректных входных данных.
-
-Например:
-
-```json
-{}
-```
-
-или:
-
-```json
 {
-  "quantity": -1
+  "product_id": 123,
+  "quantity": 2,
+  "discount_code": "SAVE10"
 }
 ```
 
-или огромные строки и повреждённые структуры.
+Calculate the expected amount independently of the service's pricing code.
 
-Также можно отправлять:
+| Step | Calculation | Result (USD) |
+| --- | --- | ---: |
+| Subtotal | 2 × 100 | 200.00 |
+| Discount | 200 × 10% | 20.00 |
+| Taxable amount | 200 − 20 | 180.00 |
+| Tax | 180 × 5% | 9.00 |
+| Total | 180 + 9 | **189.00** |
+
+Expect `201 Created`, an order ID, and a total of `189.00` in US dollars. Retrieve the order by its ID and check that the saved quantity, total, and status match the checkout result.
+
+A total of `190.00` is a useful clue. Applying tax to the original subtotal would produce `10.00` in tax instead of `9.00`.
+
+### Integration testing
+
+An **integration test** follows the order across component boundaries. Assume this shop reserves inventory before confirming payment and sends the receipt asynchronously.
 
 ```text
-сломанный JSON
-неожиданные типы
-очень большие числа
-пустые значения
-случайные bytes
-вложенные структуры огромной глубины
+POST /orders
+    ↓
+Order service → Inventory service     Reserve 2 keyboards
+    ↓
+Payment service                      Confirm USD 189.00
+    ↓
+Order database                       Store the paid order
+    ↓
+Notification service                 Send the receipt
 ```
 
-API при таких запросах не должно:
+Use the same order ID to match the reservation, payment, stored order, and receipt. For the asynchronous step, wait up to the agreed delivery deadline and check the test inbox.
+
+Exercise the failure path too. If the payment provider declines the charge, verify that the shop releases the reservation, leaves the order unpaid, and sends no success receipt.
+
+## Measuring performance
+
+### Load testing
+
+A **load test** reproduces expected traffic for a sustained period. Model the mix of product lookups, checkouts, and order history requests that the service normally handles.
+
+Two common ways to describe workload are **1,000 concurrent users** and **5,000 requests per second**. The first describes how many users are active. The second describes how often requests arrive. The request rate depends on how frequently those users send requests and how long they wait between actions.
+
+Use a tool such as k6, JMeter, Gatling, or Locust. Define the pass criteria before the run. For example, at 5,000 requests per second for 15 minutes, require checkout latency below 300 ms at the 95th percentile and an error rate below 1%.
+
+| Metric | How to interpret it |
+| --- | --- |
+| `p50`, `p95`, `p99` latency | The median and the response times at the 95th and 99th percentiles. A fast median can hide slow checkouts. |
+| Throughput | Requests completed per second. Compare this with the arrival rate to spot a growing backlog. |
+| Error rate | Fraction of requests that fail the agreed checks. Include timeouts. |
+| Resource use | Check CPU, memory, database connections, and downstream latency to locate bottlenecks. |
+
+Measure checkout separately. A large volume of fast catalog requests can hide a slow order service in the overall figures.
+
+### Stress testing
+
+A **stress test** pushes traffic beyond the expected peak in a controlled test environment. Increase the rate in stages and then return to normal traffic.
 
 ```text
-падать
-зависать
-утекать памятью
-раскрывать внутренние данные
-выполнять небезопасные действия
+1,000 → 3,000 → 5,000 → 10,000 → 1,000 requests/s
 ```
 
-Главный вопрос:
+At each stage, record when latency rises, throughput stops increasing, or the database connection pool fills up. Distinguish deliberate rate limiting (`429 Too Many Requests`) from timeouts and server errors (`5xx`).
 
-> Что произойдёт, если API получит неожиданные или специально повреждённые данные?
+After the rate drops, measure how long the backlog takes to drain. Check that accepted orders are still present and that retries did not create duplicate charges. Recovery is part of the result.
 
----
+## Checking access and input handling
 
-# Краткая таблица
+### Security testing
 
-| Тип | Что проверяет |
-|---|---|
-| **Smoke** | Базовую доступность API |
-| **Functional** | Корректность бизнес-логики |
-| **Contract** | Соответствие API-контракту |
-| **Integration** | Взаимодействие сервисов |
-| **Regression** | Что изменения не сломали существующее поведение |
-| **Load** | Производительность под ожидаемой нагрузкой |
-| **Stress** | Поведение при экстремальной нагрузке |
-| **Security** | Авторизацию, доступ и защищённость |
-| **Fuzz** | Устойчивость к неожиданным и некорректным данным |
+**Authentication** establishes who made the request. **Authorization** determines which actions that identity may perform.
+
+Use two test accounts, A and B, with separate orders. First confirm that B can read B's orders. Then repeat the request as A.
+
+```http
+GET /users/B/orders HTTP/1.1
+Host: shop.example
+```
+
+If the access policy specifies `403 Forbidden`, assert that status and verify that the body contains no details of B's orders. Check that A cannot change B's orders either. A follow-up read as B should show the original state.
+
+Cover missing and expired credentials, role permissions, input validation, and sensitive data in errors. A denial status alone cannot tell you whether the response leaked private fields.
+
+### Fuzz testing
+
+**Fuzz testing** generates many variations of an input and checks properties that should hold across all of them. Start with the valid order request above. Vary field presence, types, lengths, numeric ranges, and nesting. Include malformed JSON.
+
+For example, change only the quantity and keep the rest of the request valid.
+
+```json
+{
+  "product_id": 123,
+  "quantity": -1,
+  "discount_code": "SAVE10"
+}
+```
+
+The shop requires a positive quantity. Expect the documented validation error, no new order, no inventory reservation, and no charge. Across the full run, watch for crashes, hangs, sustained memory growth, or internal details in error responses.
+
+A single hand-written negative quantity case is a validation test. Fuzzing automates the search across many inputs. When a generated case exposes a defect, save the smallest input that reproduces it as a regression test.
+
+## Key takeaways
+
+- Start with the failure you care about. A correct response shape, a correct total, and a completed payment require different evidence.
+- Check side effects as well as responses. A rejected order should leave inventory and payments unchanged.
+- Define expected traffic and pass criteria before measuring performance. After overload, verify recovery and the integrity of accepted orders.

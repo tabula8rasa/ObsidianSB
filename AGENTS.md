@@ -18,6 +18,29 @@ Use English filenames for new notes and explicitly requested renames. Separate w
 - Use spaces in visible titles and link labels, as in `[[MongoDB_Optimistic_Locking|Optimistic locking in MongoDB]]`.
 - Before renaming a note, check for filename collisions and update all affected links and embeds as part of the same change.
 
+## Obsidian properties
+
+Start every new or revised knowledge note with YAML frontmatter. Use these three required properties in this order. Put each `---` delimiter on its own line, starting on line 1. Leave one blank line before the note body.
+
+```yaml
+---
+title: "Types of API Testing"
+aliases:
+  - "API Testing Types"
+  - "API Testing"
+tags:
+  - api
+  - testing
+  - api-testing
+---
+```
+
+- `title` — Use the English display title with spaces. Match the first `#` heading when present.
+- `aliases` — List useful alternative names, acronyms, or earlier titles. Preserve existing aliases. Use `aliases: []` if there is no useful alternative.
+- `tags` — Include at least one topic tag. Reuse existing vault tags. Write new tags in lowercase English with hyphens between words and no leading `#`.
+- Keep `aliases` and `tags` as YAML lists, even for one item. Use one entry per line for nonempty lists.
+- Place existing or relevant extra properties after `tags`. Preserve course fields such as `course`, `module`, and `lesson`, along with source metadata. Omit unused optional fields.
+
 ## Writing style
 
 - Write titles, headings, explanations, captions, and exercises in natural English. Use the same technical term throughout a note. Expand unfamiliar abbreviations on first use.
@@ -28,7 +51,7 @@ Use English filenames for new notes and explicitly requested renames. Separate w
 
 ## Default structure
 
-Use this outline for an explanatory note. Replace the prompts with content and choose headings that describe the topic. Omit sections that add nothing. A short definition and one example can stand alone.
+Use this outline for the body of an explanatory note after the properties block. Replace the prompts with content and choose headings that describe the topic. Omit sections that add nothing. A short definition and one example can stand alone.
 
 ```markdown
 # Topic
@@ -66,7 +89,6 @@ For example, a note on TCP could open with “TCP delivers an ordered stream of 
 ## Obsidian formatting
 
 - Use the filename as the title when it already reads well in Obsidian. Use one `#` heading for an explicit title, especially for numbered lessons or abbreviated filenames. Use `##` for sections and `###` for subsections. Number sections when order matters.
-- Keep YAML frontmatter optional. Follow neighboring notes in the same series. Reuse existing tags, aliases, and course fields such as `lesson` and `module`. Keep source metadata. Omit empty fields.
 - Use **bold** for a definition or decisive point and inline code for identifiers, commands, paths, and literal values. Use bullets for independent facts and numbered lists for sequences.
 - Label fenced code blocks with their language. Use `text` for output, directory trees, and arrow diagrams. Keep input and output distinct. Use `$...$` for inline math and `$$...$$` for displayed equations. Define symbols near first use.
 - Reserve callouts such as `> [!abstract]` and `> [!warning]` for a central idea or an easily missed constraint.
