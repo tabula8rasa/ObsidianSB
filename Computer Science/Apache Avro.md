@@ -26,19 +26,6 @@ Schema
 при необходимости writer schema сопоставляется с reader schema
 ```
 
-Самое важное отличие от [[01 Protobuf — кратко|Protocol Buffers]]:
-
-```text
-Protobuf
-→ каждое поле имеет стабильный numeric field number
-→ wire format содержит tag поля
-
-Avro
-→ вручную назначаемых field IDs нет
-→ binary record хранит значения по структуре schema
-→ reader должен знать writer schema
-```
-
 Avro особенно хорошо подходит для:
 
 ```text

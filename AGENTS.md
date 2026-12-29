@@ -2,6 +2,22 @@
 
 Apply these rules when creating or revising knowledge notes in this vault. Keep edits within the requested scope. Project READMEs and source files under `Code_examples/` follow their own conventions.
 
+## Note filenames
+
+Use English filenames for new notes and explicitly requested renames. Separate words with a single underscore (`_`). Capitalize each ordinary word and preserve conventional spelling for names and acronyms such as `gRPC`, `SQLAlchemy`, and `HTTP`. Avoid spaces, hyphens, and repeated underscores.
+
+| Note type | Pattern | Example |
+| --- | --- | --- |
+| Standalone note | `Subject_Topic.md` | `MongoDB_Optimistic_Locking.md` |
+| Series index | `00_Subject_Index.md` | `00_Docker_Index.md` |
+| Ordered lesson | `NN_Subject_Topic.md` | `07_Docker_Container_Runtime.md` |
+| Companion note | `NN_Subject_Topic_Role.md` | `07_Docker_Container_Runtime_Exercises.md` |
+
+- Start with the technology or subject. Omit the topic if the subject alone identifies the note, as in `MapReduce.md`.
+- Use a two-digit prefix starting at `01` for ordered lessons. Reserve `00` for the index. Keep the same prefix and base name for companion notes ending in `_Theory`, `_Exercises`, or `_Answers`.
+- Use spaces in visible titles and link labels, as in `[[MongoDB_Optimistic_Locking|Optimistic locking in MongoDB]]`.
+- Before renaming a note, check for filename collisions and update all affected links and embeds as part of the same change.
+
 ## Writing style
 
 - Write titles, headings, explanations, captions, and exercises in natural English. Use the same technical term throughout a note. Expand unfamiliar abbreviations on first use.
