@@ -20,7 +20,7 @@ Use English filenames for new notes and explicitly requested renames. Separate w
 
 ## Obsidian properties
 
-Start every new or revised knowledge note with YAML frontmatter. Use these three required properties in this order. Put each `---` delimiter on its own line, starting on line 1. Leave one blank line before the note body.
+Every knowledge note must start with YAML frontmatter containing **exactly three keys, each appearing once in this order: `title`, `aliases`, `tags`**. This rule applies to every note type, including lessons and indexes. Never add or retain other properties when creating, translating, or revising a note. Put each `---` delimiter on its own line, starting on line 1. Leave one blank line before the note body.
 
 ```yaml
 ---
@@ -39,7 +39,9 @@ tags:
 - `aliases` — List useful alternative names, acronyms, or earlier titles. Preserve existing aliases. Use `aliases: []` if there is no useful alternative.
 - `tags` — Include at least one topic tag. Reuse existing vault tags. Write new tags in lowercase English with hyphens between words and no leading `#`.
 - Keep `aliases` and `tags` as YAML lists, even for one item. Use one entry per line for nonempty lists.
-- Place existing or relevant extra properties after `tags`. Preserve course fields such as `course`, `module`, and `lesson`, along with source metadata. Omit unused optional fields.
+- Use double quotes for the title and each alias. Keep values specific to the note. Follow the example's indentation and list format.
+- Remove extra keys such as `created`, `status`, `reading-time`, `course`, `module`, and `lesson`. Preserve useful course context and source attribution in the note body.
+- Before finishing, verify the exact key count, names, order, and value types. The title must be a string. Both lists must contain only strings.
 
 ## Writing style
 
@@ -97,6 +99,6 @@ For example, a note on TCP could open with “TCP delivers an ordered stream of 
 ## Translating and reviewing existing notes
 
 1. Preserve technical meaning, examples, caveats, source attribution, and the distinction between original material and later commentary. Keep code behavior, literal output, formulas, and quoted source text intact. Translate explanatory comments where safe.
-2. Keep filenames, paths, property keys, shared tags, block IDs, and link targets stable unless the task includes migrating them. Translate human-readable titles and link labels. For a non-English filename, use `[[Existing filename|English label]]`.
+2. Apply the three-property rule above. Keep filenames, paths, shared tags, block IDs, and link targets stable unless the task includes migrating them. Translate human-readable titles and link labels. For a non-English filename, use `[[Existing filename|English label]]`.
 3. Check incoming heading links and embeds before translating a heading. Update references together when in scope. Otherwise retain the targeted heading and flag it for a coordinated rename.
 4. Review the rendered structure, code fences, math, links, and navigation. Check that the example still supports the takeaway and that no unrelated files changed.
