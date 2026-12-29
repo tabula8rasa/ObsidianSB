@@ -135,7 +135,7 @@ Notice that the read step never passes `v1`. The file already contains it. `Data
 ## Where the writer schema lives
 
 ### Object Container Files
-
+![[Pasted image 20261229130257.png|1400]]
 An Avro **Object Container File** (`.avro`) stores the writer schema once in its header. All records in the file share that schema. The six bytes above represent one record inside a block.
 
 ```text
