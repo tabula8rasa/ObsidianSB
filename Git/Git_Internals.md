@@ -1,8 +1,7 @@
 ---
-title: "Git Internals"
+title: Git Internals
 aliases:
-  - "Git Repository Layout"
-  - "Устройство .git"
+  - Git Repository Layout
 tags:
   - git
   - vcs
