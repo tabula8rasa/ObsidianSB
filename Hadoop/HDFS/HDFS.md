@@ -1,110 +1,116 @@
 ---
+title: HDFS Architecture
+aliases:
+  - Hadoop Distributed File System
 tags:
   - hadoop
   - hdfs
   - distributed-systems
-aliases:
-  - Архитектура HDFS
 ---
-> [!abstract] Суть
-> **HDFS (Hadoop Distributed File System)** — распределённая файловая система для хранения больших файлов на кластере серверов. Файлы делятся на **блоки**, блоки размещаются на **DataNode** и могут иметь несколько **реплик**. **NameNode** управляет метаданными и размещением блоков, но не передаёт содержимое файлов.
+
+# HDFS Architecture
+
+> [!abstract] Overview
+> **HDFS (Hadoop Distributed File System)** is a distributed file system for storing large files across a cluster of servers. Files are split into **blocks**. Each block is stored on **DataNodes** and can have multiple **replicas**. The **NameNode** manages metadata and block placement. File contents never pass through it.
 
 ![[Pasted image 20261018163714.png|700]]
-## 1. Место HDFS в Hadoop
 
-- **HDFS** — хранение данных.
-- **YARN** — управление вычислительными ресурсами кластера.
-- **MapReduce, Spark, Tez** — обработка данных.
-- **Hive** — SQL-доступ к данным через вычислительный движок.
-- **HBase** — NoSQL-база данных, использующая распределённое хранилище HDFS.
+## 1. Where HDFS fits in Hadoop
 
-HDFS не выполняет SQL-запросы и не распределяет CPU/RAM между заданиями.
+- **HDFS** stores data.
+- **YARN** manages the cluster's computing resources.
+- **MapReduce, Spark, and Tez** process data.
+- **Hive** provides SQL access to data through an execution engine.
+- **HBase** is a NoSQL database that uses HDFS for distributed storage.
 
-## 2. Архитектура: Master–Worker
+HDFS neither executes SQL queries nor allocates CPU and RAM to jobs.
 
-| Компонент | Назначение |
+## 2. Master–worker architecture
+
+| Component | Role |
 |---|---|
-| **NameNode (NN)** | Управляет пространством имён, метаданными, правами, размещением и состоянием блоков. |
-| **DataNode (DN)** | Хранит блоки на локальных дисках, читает/записывает данные, передаёт реплики. |
-| **HDFS Client** | Создаёт файлы, запрашивает у NN блоки и расположение реплик, передаёт данные DN, закрывает файлы. |
-| **Secondary NameNode** | Создаёт контрольные точки метаданных (*checkpoint*). **Не является резервным NameNode.** |
+| **NameNode (NN)** | Manages the namespace, metadata, permissions, block placement, and block state. |
+| **DataNode (DN)** | Stores blocks on local disks, reads and writes data, and transfers replicas. |
+| **HDFS client** | Creates files, requests blocks and replica locations from the NN, transfers data to DNs, and closes files. |
+| **Secondary NameNode** | Creates metadata checkpoints. **It cannot take over if the NameNode fails.** |
 
 ```mermaid
 flowchart TB
     C[HDFS Client]
-    NN[NameNode: метаданные]
-    D1[DataNode 1: блоки]
-    D2[DataNode 2: блоки]
-    D3[DataNode 3: блоки]
-    C <-->|Запросы и ответы о метаданных| NN
-    C <-->|Содержимое файла| D1
-    D1 <-->|Pipeline / реплики| D2
-    D2 <-->|Pipeline / реплики| D3
+    NN[NameNode: Metadata]
+    D1[DataNode 1: Blocks]
+    D2[DataNode 2: Blocks]
+    D3[DataNode 3: Blocks]
+    C <-->|Metadata requests and responses| NN
+    C <-->|File contents| D1
+    D1 <-->|Pipeline / replicas| D2
+    D2 <-->|Pipeline / replicas| D3
     D1 -.->|Heartbeat / Block Report| NN
     D2 -.->|Heartbeat / Block Report| NN
     D3 -.->|Heartbeat / Block Report| NN
 ```
 
-**Основное разделение:**
+**Communication between components**
 
-- **Client ↔ NameNode:** создание/закрытие файла, выделение блоков, получение адресов DataNode.
-- **Client ↔ DataNode:** передача содержимого файла.
-- **DataNode ↔ DataNode:** передача реплик блоков.
-- **DataNode → NameNode:** информация о состоянии и наличии блоков.
+- **Client ↔ NameNode** — file creation and closure, block allocation, and DataNode addresses.
+- **Client ↔ DataNode** — file contents.
+- **DataNode ↔ DataNode** — block replicas.
+- **DataNode → NameNode** — node status and block inventory.
 
-**Содержимое файлов через NameNode не проходит.**
+**File contents never pass through the NameNode.**
 
-### Что именно хранит NameNode
+### What the NameNode stores
 
-- Иерархию каталогов и файлов (*namespace*).
-- Владельцев, разрешения, атрибуты и параметры репликации.
-- Соответствие «файл → список блоков».
-- Текущие сведения «блок → DataNode», полученные от DataNode.
+- The hierarchy of directories and files (the *namespace*).
+- Owners, permissions, attributes, and replication settings.
+- A mapping from each file to its ordered list of blocks.
+- A current mapping from blocks to DataNodes, based on reports from the DataNodes.
 
-| Место | Что хранится |
+| Location | Contents |
 |---|---|
-| **RAM NameNode** | Рабочее представление пространства имён и карты блоков. |
-| **FsImage на диске** | Сохранённый образ пространства имён и метаданных файлов. |
-| **EditLog на диске** | Журнал изменений метаданных после сохранённого образа. |
+| **NameNode RAM** | The working copy of the namespace and block map. |
+| **FsImage on disk** | A saved snapshot of the namespace and file metadata. |
+| **EditLog on disk** | A log of metadata changes since the saved snapshot. |
 
-**Checkpoint:** изменения из `EditLog` объединяются с образом `FsImage`, чтобы ограничить объём журнала и упростить восстановление. Расположение физических копий блоков восстанавливается, в частности, по отчётам DataNode.
+A **checkpoint** merges changes from the `EditLog` into the `FsImage` to limit the size of the log and simplify recovery. The NameNode uses DataNode reports to rebuild its map of physical replica locations.
 
-**DataNode** хранит каждый блок как локальный файл (с сопутствующими метаданными) в файловой системе сервера, например ext4/XFS. DataNode не оперирует исходным именем файла так, как это делает NameNode.
+A **DataNode** stores each block as a local file with accompanying metadata on the server's file system, such as ext4 or XFS. The NameNode tracks the original filename. The DataNode works with individual blocks.
 
-## 3. Какие файлы хранит HDFS
+## 3. What kinds of files can HDFS store?
 
-**Любые последовательности байтов, независимо от расширения и формата:** `.csv`, `.json`, `.parquet`, `.orc`, `.txt`, `.pdf`, `.zip`, `.jpg`, `.mp4`, `.bin` и другие.
+HDFS can store **any sequence of bytes, regardless of file extension or format**, including `.csv`, `.json`, `.parquet`, `.orc`, `.txt`, `.pdf`, `.zip`, `.jpg`, `.mp4`, and `.bin`.
 
-- HDFS **не понимает содержимое** Parquet/CSV/JSON: это делают Hive, Spark и другие инструменты.
-- Формат влияет на **обработку**, но не на возможность **хранения**.
-- HDFS рассчитан на **большие файлы и потоковый доступ**, а не на частые точечные изменения.
-- Большое число мелких файлов создаёт нагрузку на память NameNode из-за метаданных.
-- Модель записи: **write once, read many**. Поддерживаются добавление в конец (*append*) и усечение (*truncate*); произвольная перезапись байтов в середине файла не поддерживается.
+- HDFS **does not interpret the contents** of Parquet, CSV, or JSON files. Hive, Spark, and other tools do that.
+- File format affects **processing**. HDFS can **store** all of these formats.
+- HDFS is designed for **large files and streaming access**. Frequent updates to individual byte ranges are a poor fit.
+- Large numbers of small files consume NameNode memory because each file requires metadata.
+- The write model is **write once, read many**. HDFS supports appending to the end of a file (*append*) and shortening it (*truncate*). It does not support overwriting arbitrary bytes in the middle of a file.
 
-> [!note] gzip и блоки
-> Сжатый `.gz`-файл **тоже разбивается на блоки HDFS**. Свойство *non-splittable* относится к параллельной обработке его содержимого, а не к хранению в HDFS.
+> [!note] gzip and blocks
+> HDFS **also splits a compressed `.gz` file into blocks**. The term *non-splittable* describes a limitation on processing the contents in parallel. It has no bearing on how HDFS stores the file.
 
-## 4. Блоки и репликация
+## 4. Blocks and replication
+
 ![[Pasted image 20261018163754.png|500]]
 
-**Блок HDFS** — логическая единица распределения файла между DataNode. Типовой размер блока — **128 МиБ**, он настраивается. Последний блок может быть меньше.
+An **HDFS block** is the logical unit HDFS uses to distribute a file across DataNodes. A typical block size is **128 MiB** and is configurable. The last block can be smaller.
 
-**Replication Factor (RF)** — желаемое количество копий **каждого блока**. При `RF = 3` каждый блок хранится на трёх разных DataNode. Две копии одного блока на одной DataNode не размещаются. При выборе узлов NN учитывает доступность и топологию стоек (*rack awareness*).
+The **replication factor (RF)** is the target number of copies of **each block**. With `RF = 3`, HDFS aims to store each block on three different DataNodes. It never places two replicas of the same block on one DataNode. The NN considers node availability and rack topology (*rack awareness*) when choosing targets.
 
-### Сквозной пример
+### Worked example
 
-Параметры:
+The following example uses the same file throughout the write process.
 
-- Файл `/data/example.bin`: **640 МиБ**.
-- Размер блока: **128 МиБ**.
-- Блоков: **5** (`B1`–`B5`).
-- Кластер: **4 DataNode** (`DN1`–`DN4`).
-- Фактор репликации: **3**.
-- После достижения RF = 3: **15 физических реплик**; суммарный объём данных реплик — **1920 МиБ** без учёта служебных накладных расходов.
+- File `/data/example.bin` — **640 MiB**.
+- Block size — **128 MiB**.
+- Number of blocks — **5** (`B1`–`B5`).
+- Cluster size — **4 DataNodes** (`DN1`–`DN4`).
+- Replication factor — **3**.
+- Once the cluster reaches RF = 3, it holds **15 physical replicas** containing **1,920 MiB** of data in total, excluding storage overhead.
 
-Пример выбора DataNode для каждого блока:
+One possible placement for the five blocks is shown below.
 
-| Блок | Pipeline | Где останутся реплики |
+| Block | Write pipeline | Final replica locations |
 |---|---|---|
 | B1 | DN1 → DN2 → DN3 | DN1, DN2, DN3 |
 | B2 | DN2 → DN3 → DN4 | DN2, DN3, DN4 |
@@ -112,156 +118,156 @@ flowchart TB
 | B4 | DN4 → DN1 → DN2 | DN4, DN1, DN2 |
 | B5 | DN1 → DN2 → DN4 | DN1, DN2, DN4 |
 
-Это **условный** вариант выбора узлов: NameNode определяет размещение динамически.
+This placement is **illustrative**. The NameNode selects DataNodes dynamically.
 
-**Имя файла и порядок блоков** знает NameNode. DataNode хранят конкретные блоки, а не весь файл как единый объект.
+The NameNode knows the **filename and block order**. DataNodes store individual blocks rather than the entire file as a single object.
 
-## 5. Кто делит файл на блоки
+## 5. Who splits the file into blocks?
 
-**HDFS Client**, то есть библиотека HDFS на стороне приложения.
+The **HDFS client**, a library running on the application side, handles the split.
 
-- Приложение передаёт поток байтов HDFS-клиенту.
-- Клиент формирует границы логических блоков по мере записи.
-- Клиенту **не требуется** сначала создавать отдельные файлы-блоки на своём диске.
-- NameNode **не нужно заранее знать количество блоков** и полный размер будущего файла.
-- Для нового блока клиент отдельно запрашивает у NameNode его выделение через `addBlock()`.
+- The application passes a stream of bytes to the HDFS client.
+- The client determines logical block boundaries as it writes.
+- The client **does not need to create separate block files** on its own disk first.
+- The NameNode **does not need to know the block count** or the final file size in advance.
+- For each new block, the client requests an allocation from the NameNode through `addBlock()`.
 
-Таким образом, при создании файла **NameNode ещё не обязан выделять все пять блоков**.
+The NameNode therefore **does not have to allocate all five blocks** when the client creates the file.
 
-## 6. Создание и запись файла
+## 6. Creating and writing a file
 
-### 6.1. Создание записи в namespace
+### 6.1. Creating an entry in the namespace
 
-1. **Приложение → HDFS Client:** `create("/data/example.bin")`.
-2. **Client → NameNode:** RPC создания файла с параметрами, включая `RF = 3`.
-3. **NameNode → Client:** успешный ответ. Файл существует в состоянии **under construction**, клиент получает право записи (*lease*). Блоки пока могут отсутствовать.
+1. **Application → HDFS client** — `create("/data/example.bin")`.
+2. **Client → NameNode** — a remote procedure call (RPC) to create the file with parameters including `RF = 3`.
+3. **NameNode → Client** — success. The file is now **under construction**, and the client holds a write *lease*. The file may still have no blocks.
 
-### 6.2. Подробно: первый блок B1
+### 6.2. The first block B1 in detail
 
-Здесь каждый запрос, ответ и ACK приведён отдельно. Передача рассматривается для **одного пакета**; реальный блок состоит из множества пакетов.
+Each request, response, and acknowledgment (ACK) appears separately below. The transfer shows **one packet**. A real block contains many packets.
 
-**Выделение блока**
+**Block allocation**
 
-1. **Client → NameNode:** `addBlock(file, previous=null)`.
-2. **NameNode → Client:** `B1`, список `[DN1, DN2, DN3]`.
+1. **Client → NameNode** — `addBlock(file, previous=null)`.
+2. **NameNode → Client** — `B1` and the list `[DN1, DN2, DN3]`.
 
-**Создание цепочки записи (pipeline)**
+**Setting up the write pipeline**
 
-3. **Client → DN1:** `WRITE_BLOCK B1`, последующие узлы `[DN2, DN3]`.
-4. **DN1 → DN2:** `WRITE_BLOCK B1`, следующий узел `DN3`.
-5. **DN2 → DN3:** `WRITE_BLOCK B1`, последний узел цепочки.
-6. **DN3 → DN2:** успешный ответ об установке цепочки.
-7. **DN2 → DN1:** успешный ответ об установке цепочки.
-8. **DN1 → Client:** успешный ответ об установке цепочки.
+3. **Client → DN1** — `WRITE_BLOCK B1`, with downstream nodes `[DN2, DN3]`.
+4. **DN1 → DN2** — `WRITE_BLOCK B1`, with `DN3` as the next node.
+5. **DN2 → DN3** — `WRITE_BLOCK B1` reaches the last node in the pipeline.
+6. **DN3 → DN2** — pipeline setup succeeded.
+7. **DN2 → DN1** — pipeline setup succeeded.
+8. **DN1 → Client** — pipeline setup succeeded.
 
-**Передача и подтверждение пакета**
+**Transmitting and acknowledging a packet**
 
-9. **Client → DN1:** `DATA B1, Packet #1`.
-10. **DN1 → DN2:** `DATA B1, Packet #1`.
-11. **DN2 → DN3:** `DATA B1, Packet #1`.
-12. **DN3 → DN2:** `ACK Packet #1`.
-13. **DN2 → DN1:** `ACK Packet #1`.
-14. **DN1 → Client:** `ACK Packet #1`.
-15. **Повтор шагов 9–14** для остальных пакетов B1, включая завершающий пакет.
+9. **Client → DN1** — `DATA B1, Packet #1`.
+10. **DN1 → DN2** — `DATA B1, Packet #1`.
+11. **DN2 → DN3** — `DATA B1, Packet #1`.
+12. **DN3 → DN2** — `ACK Packet #1`.
+13. **DN2 → DN1** — `ACK Packet #1`.
+14. **DN1 → Client** — `ACK Packet #1`.
+15. **Repeat steps 9–14** for the remaining packets of B1, including the final packet.
 
-**Пояснения:**
+**How the pipeline works**
 
-- **Клиент отправляет блок только первой DataNode**, а не всем трём самостоятельно.
-- Репликация **начинается во время записи**: DN1 пересылает пакеты DN2, DN2 — DN3.
-- У каждой DataNode сохраняется собственная копия блока.
-- ACK возвращается **для каждого пакета**, а не одним ответом на целый блок.
-- Пакеты передаются конвейерно: разные пакеты одного блока могут одновременно находиться на разных участках цепочки.
+- The **client sends the block only to the first DataNode** in the pipeline.
+- Replication **starts during the write**. DN1 forwards packets to DN2, which forwards them to DN3.
+- Each DataNode stores its own copy of the block.
+- An ACK travels back **for each packet**. The client receives multiple acknowledgments over the course of a block transfer.
+- Packets move through the pipeline concurrently. Different packets of the same block can be on different links at the same time.
 
-### 6.3. Остальные четыре блока
+### 6.3. The remaining four blocks
 
-- Для **B2** клиент вызывает `addBlock(file, previous=B1)` и получает `[DN2, DN3, DN4]`.
-- Для **B3** вызывает `addBlock(file, previous=B2)` и получает `[DN3, DN4, DN1]`.
-- Для **B4** вызывает `addBlock(file, previous=B3)` и получает `[DN4, DN1, DN2]`.
-- Для **B5** вызывает `addBlock(file, previous=B4)` и получает `[DN1, DN2, DN4]`.
-- **Каждый** блок записывается через свой pipeline по той же схеме, что B1.
+- For **B2**, the client calls `addBlock(file, previous=B1)` and receives `[DN2, DN3, DN4]`.
+- For **B3**, it calls `addBlock(file, previous=B2)` and receives `[DN3, DN4, DN1]`.
+- For **B4**, it calls `addBlock(file, previous=B3)` and receives `[DN4, DN1, DN2]`.
+- For **B5**, it calls `addBlock(file, previous=B4)` and receives `[DN1, DN2, DN4]`.
+- The client writes **each block** through its own pipeline using the same sequence as for B1.
 
-### 6.4. Закрытие файла
+### 6.4. Closing the file
 
-1. **Приложение → Client:** `close()`.
-2. Клиент завершает отправку данных и получает необходимые ACK.
-3. **Client → NameNode:** `complete(file, last=B5)` с данными последнего блока.
-4. **NameNode → Client:** успешное завершение (`true`), если соблюдены условия закрытия файла. Если блоки ещё не удовлетворяют требованиям, возвращается `false`, и клиент повторяет запрос.
-5. **Client → Приложение:** успешное завершение `close()`.
+1. **Application → Client** — `close()`.
+2. The client finishes sending data and receives the required ACKs.
+3. **Client → NameNode** — `complete(file, last=B5)` with information about the last block.
+4. **NameNode → Client** — `true` if the file meets the conditions for closure. If the blocks do not yet meet the requirements, the NameNode returns `false` and the client retries.
+5. **Client → Application** — `close()` returns successfully.
 
-**Важно:** NameNode проверяет минимально необходимое количество реплик для завершения записи. Наличие всех трёх копий к моменту `complete()` не является безусловным требованием: недостающие реплики затем восстанавливаются.
+The NameNode checks the **minimum replica count** required to complete the write. The `complete()` call can succeed before all three copies are present. HDFS creates any missing replicas afterward.
 
-## 7. Как NameNode узнаёт о записанных блоках
+## 7. How the NameNode learns about written blocks
 
-Три **разных вида подтверждений и сообщений**:
+Three **distinct messages** carry different information.
 
-| Сообщение | Направление | Значение |
+| Message | Direction | Meaning |
 |---|---|---|
-| **ACK** | DataNode → … → Client | Пакет данных прошёл pipeline. |
-| **`complete()`** | Client → NameNode | Клиент закончил писать файл и просит закрыть его. |
-| **IBR / Block Report** | DataNode → NameNode | На DataNode присутствуют определённые блоки, известны их состояния. |
+| **ACK** | DataNode → … → Client | A data packet has passed through the pipeline. |
+| **`complete()`** | Client → NameNode | The client has finished writing and asks to close the file. |
+| **IBR / Block Report** | DataNode → NameNode | The DataNode reports which blocks it holds and their states. |
 
-- DataNode отправляют **Heartbeat** для подтверждения своей доступности.
-- **Block Report** перечисляет блоки DataNode; **Incremental Block Report (IBR)** сообщает об изменениях, в том числе о принятых блоках.
-- Такие уведомления **асинхронны** относительно клиентской записи. Их нельзя вставить в один обязательный фиксированный порядок вместе с запросами клиента.
-- NameNode не получает сами байты записанного файла.
+- DataNodes send **heartbeats** to indicate that they are available.
+- A **Block Report** lists the blocks on a DataNode. An **Incremental Block Report (IBR)** reports changes, including newly received blocks.
+- These notifications are **asynchronous** with respect to client writes. They have no single fixed position in the sequence of client requests.
+- The NameNode never receives the file's data bytes.
 
-## 8. Чтение файла
+## 8. Reading a file
 
-1. **Client → NameNode:** запрос расположения блоков файла.
-2. **NameNode → Client:** список блоков и DataNode, содержащих их реплики.
-3. **Client → выбранные DataNode:** запросы на чтение блоков, предпочтение близким и доступным репликам.
-4. **DataNode → Client:** содержимое блоков.
-5. **Client:** собирает единый поток байтов в нужном порядке.
+1. **Client → NameNode** — request the locations of the file's blocks.
+2. **NameNode → Client** — return the list of blocks and the DataNodes holding their replicas.
+3. **Client → Selected DataNodes** — request the blocks, preferring nearby, available replicas.
+4. **DataNodes → Client** — return the block contents.
+5. **Client** — assemble the blocks into a single byte stream in the correct order.
 
-NameNode участвует в **поиске блоков**, но не пересылает содержимое файла.
+The NameNode helps the client **locate blocks**. The client reads the file contents directly from DataNodes.
 
-## 9. Отказы и восстановление
+## 9. Failures and recovery
 
-### Если клиент создал файл, но не отправил данные
+### If the client creates a file but sends no data
 
-- **Вызвал `close()` без записи:** будет создан пустой файл (0 байт).
-- **Не записал данные и не вызвал `close()`:** запись остаётся незавершённой (`under construction`); клиент удерживает lease до её истечения или восстановления.
-- **Клиент аварийно завершился во время записи:** HDFS выполняет *lease/block recovery*; сохранность неподтверждённых данных не гарантируется.
+- **The client calls `close()` without writing.** HDFS creates an empty file (0 bytes).
+- **The client neither writes nor calls `close()`.** The file remains `under construction`. The client holds the lease until it expires or HDFS recovers it.
+- **The client crashes during a write.** HDFS performs *lease and block recovery*. Unacknowledged data may be lost.
 
-### Если отказала DataNode
+### If a DataNode fails
 
-1. NameNode обнаруживает недоступность узла по отсутствию Heartbeat.
-2. Определяет блоки, для которых стало меньше доступных реплик.
-3. Назначает создание недостающих реплик на оставшихся DataNode.
-4. DataNode пересылают блоки между собой, восстанавливая требуемый RF при наличии ресурсов.
+1. The NameNode detects that the node is unavailable when heartbeats stop arriving.
+2. It identifies blocks that now have too few available replicas.
+3. It schedules the creation of replacement replicas on the remaining DataNodes.
+4. DataNodes transfer blocks to one another until they restore the target RF, provided enough resources are available.
 
-**Два режима репликации:**
+**Two modes of replication**
 
-- **Во время новой записи:** pipeline создаёт копии сразу.
-- **После потери копий:** NameNode управляет фоновой повторной репликацией (*re-replication*).
+- **During a new write**, the pipeline creates replicas as packets travel through it.
+- **After replicas are lost**, the NameNode coordinates background *re-replication*.
 
-### Если отказал NameNode
+### If the NameNode fails
 
-- Без высокой доступности работа с namespace и новыми операциями HDFS прекращается до восстановления NN.
-- **Secondary NameNode не заменяет вышедший из строя NameNode:** он отвечает за checkpoints.
-- Для **High Availability (HA)** применяются **Active NameNode**, **Standby NameNode**, общий журнал изменений (часто **JournalNode**) и механизмы переключения (например, ZooKeeper/ZKFC).
+- Without high availability, namespace operations and new HDFS requests that require the NN stop until it recovers.
+- The **Secondary NameNode cannot replace a failed NameNode**. Its job is to create checkpoints.
+- A **high availability (HA)** setup uses an **Active NameNode**, a **Standby NameNode**, a shared edit log (often maintained by **JournalNodes**), and failover mechanisms such as ZooKeeper and the ZooKeeper Failover Controller (ZKFC).
 
-## 10. Ключевые ответы в одной таблице
+## 10. Key questions at a glance
 
-| Вопрос | Ответ |
+| Question | Answer |
 |---|---|
-| Какие расширения поддерживаются? | Любые: HDFS хранит байты. |
-| Кто делит файл на блоки? | HDFS-клиент при потоковой записи. |
-| Нужно ли NN знать размер файла заранее? | Нет. Новый блок выделяется по мере необходимости. |
-| Кто выбирает DataNode для блока? | NameNode. |
-| Клиент отправляет один блок сразу трём DataNode? | Нет, первой DataNode из pipeline. |
-| Когда появляются копии? | При передаче пакетов по pipeline. |
-| Кто подтверждает получение пакета? | DataNode через цепочку ACK до клиента. |
-| Кто подтверждает создание файла? | NameNode при `complete()` после проверки условий завершения. |
-| Как NN узнаёт о копиях? | По сообщениям и отчётам DataNode. |
-| Если DN потеряна? | NameNode инициирует восстановление недостающих реплик. |
-| Если приложение не закрывает файл? | Файл остаётся незавершённым до восстановления lease. |
+| Which file extensions does HDFS support? | Any extension. HDFS stores bytes. |
+| Who splits a file into blocks? | The HDFS client as it streams the data. |
+| Does the NN need the file size in advance? | No. It allocates each new block as needed. |
+| Who selects the DataNodes for a block? | The NameNode. |
+| Does the client send a block directly to all three DataNodes? | No. It sends the block to the first DataNode in the pipeline. |
+| When are replicas created? | As packets travel through the pipeline. |
+| Who acknowledges each packet? | The DataNodes pass the ACK back along the pipeline to the client. |
+| Who confirms that the file is complete? | The NameNode, after checking the conditions for closure during `complete()`. |
+| How does the NN learn about replicas? | Through notifications and reports from DataNodes. |
+| What happens if a DN fails? | The NameNode initiates re-replication of the affected blocks. |
+| What if the application never closes the file? | The file remains under construction until lease recovery. |
 
-> [!summary] Запомнить
-> **NameNode отвечает на вопрос «где находятся блоки?»; DataNode хранят байты; HDFS-клиент управляет записью и чтением.** Блоки выделяются последовательно. Для каждого блока создаётся pipeline, через который одновременно передаются данные и создаются реплики. Успешная передача пакетов и успешное закрытие файла — разные события.
+> [!summary] Key takeaways
+> **The NameNode knows where the blocks are. DataNodes store the bytes. The HDFS client manages reads and writes.** HDFS allocates blocks one at a time. Each block has its own pipeline, which transfers data and creates replicas concurrently. Successful packet delivery and successful file closure are separate events.
 
-## Источники
+## Sources
 
-- [Arenadata: Архитектура HDFS](https://docs.arenadata.io/ru/ADH/current/concept/hdfs-core.html)
-- [Apache Hadoop: HDFS Architecture](https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html)
-- [Apache Hadoop: HDFS Users Guide](https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-hdfs/HdfsUserGuide.html)
+- [Arenadata — HDFS Architecture](https://docs.arenadata.io/ru/ADH/current/concept/hdfs-core.html)
+- [Apache Hadoop — HDFS Architecture](https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html)
+- [Apache Hadoop — HDFS Users Guide](https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-hdfs/HdfsUserGuide.html)
