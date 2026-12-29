@@ -164,31 +164,6 @@ flowchart TB
 14. **DN1 → Client:** `ACK Packet #1`.
 15. **Повтор шагов 9–14** для остальных пакетов B1, включая завершающий пакет.
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant N as NameNode
-    participant D1 as DN1
-    participant D2 as DN2
-    participant D3 as DN3
-    C->>N: addBlock()
-    N-->>C: B1; DN1, DN2, DN3
-    C->>D1: WRITE_BLOCK B1
-    D1->>D2: WRITE_BLOCK B1
-    D2->>D3: WRITE_BLOCK B1
-    D3-->>D2: setup OK
-    D2-->>D1: setup OK
-    D1-->>C: setup OK
-    loop Каждый пакет блока
-        C->>D1: Packet
-        D1->>D2: Packet
-        D2->>D3: Packet
-        D3-->>D2: ACK
-        D2-->>D1: ACK
-        D1-->>C: ACK
-    end
-```
-
 **Пояснения:**
 
 - **Клиент отправляет блок только первой DataNode**, а не всем трём самостоятельно.
