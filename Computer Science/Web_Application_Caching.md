@@ -1,8 +1,7 @@
 ---
-title: "Web Application Caching"
+title: Web Application Caching
 aliases:
-  - "Caching in Web Applications"
-  - "Cache в Веб-приложении"
+  - Caching in Web Applications
 tags:
   - caching
   - web
