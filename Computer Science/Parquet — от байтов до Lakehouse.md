@@ -424,10 +424,6 @@ values: [10, 20, 30]
 4. По RL восстанавливает границы повторения.
 5. Собирает листовые колонки в STRUCT, LIST и MAP.
 
-Для нескольких leaves одной структуры процесс согласует уровни разных колонок. В Arrow результат может выглядеть как offsets buffer, validity bitmap и child arrays, а не как Python-список объектов.
-
-[Nested Encoding](https://parquet.apache.org/docs/file-format/nestedencoding/)
-
 ---
 
 # 7. Column chunk и страницы
