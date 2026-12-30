@@ -73,7 +73,7 @@ Each group has three chunks. The chunks cover the same rows, but their page boun
 Row groups belong to the file layout. Table partitions, Spark partitions and Hadoop Distributed File System (HDFS) blocks have separate boundaries.
 
 ## Finding the footer
-
+![[Pasted image 20261230212828.png]]
 An ordinary unencrypted file starts and ends with `PAR1` (hexadecimal `50 41 52 31`). A reader can start at the end and fetch the metadata before reading any data pages.
 
 ```text
