@@ -21,6 +21,7 @@ Thrift’s interface definition language (IDL) describes the data, methods, and 
 
 ```thrift
 namespace py user_api
+namespace java com.example.users
 
 struct User {
     1: i64 id,
@@ -33,8 +34,12 @@ exception UserNotFound {
     2: string message
 }
 
-service UserService {
+service UserLookup {
     User getUser(1: i64 id) throws (1: UserNotFound error)
+}
+
+service UserService extends UserLookup {
+    oneway void recordVisit(1: i64 id)
 }
 ```
 
@@ -52,22 +57,31 @@ Read `3: optional string email` from left to right. The number identifies the fi
 | One of several alternative fields               | `union`              | A preferred contact method holding either an email address or a phone number |
 | An error with structured details                | `exception`          | `UserNotFound` with the requested ID and a message                           |
 
-A `.thrift` file can define data types alone. Adding a `service` tells the compiler to generate code for remote calls as well.
+A `.thrift` file can define data types alone. If several services share `User`, you can move the struct to `common.thrift`, add `include "common.thrift"` at the top of `user.thrift`, and change the return type to `common.User`. The prefix comes from the included file’s name.
+
+**Service inheritance** lets you reuse a set of methods. Here, `UserService extends UserLookup` gives a `UserService` client both `getUser` and `recordVisit`. A `UserLookup` client exposes only `getUser`. The server can implement both methods in one handler.
 
 ## What the compiler generates
 
-Run the compiler once for each target language. For Python, the `namespace py user_api` declaration sets the package name.
+Each `namespace` sets the package for one target language. The same contract generates Python code in `user_api` and Java code in `com.example.users`. These names affect imports in application code. Inside the IDL, an included type still uses its file prefix, such as `common.User`.
+
+Generate Python code for the single-file contract above. If you split out `common.thrift`, add `-r` before `--gen` to generate code for included files too.
 
 ```bash
 thrift --gen py user.thrift
 ```
 
-Under `gen-py/user_api/`, two files do most of the work.
+Look in `gen-py/user_api/` for the generated types and services.
 
 - `ttypes.py` defines `User` and `UserNotFound`, including how to read and write their fields.
-- `UserService.py` defines the **client** that sends calls and the **processor** that dispatches incoming calls to a handler.
+- `UserLookup.py` defines the **client** and **processor** for `getUser`. The client sends calls and the processor dispatches them to a handler.
+- `UserService.py` extends those classes with `recordVisit`.
 
 You write the **handler**. It decides where to look up users and when to raise `UserNotFound`. Keep it outside `gen-py/` so regenerating the contract leaves your application logic intact.
+
+**How much of the handler contract does Thrift check?** With the Thrift 0.19.0 Python generator, `UserService.Iface` shows the expected methods, but `UserService.Processor(handler)` accepts an object without checking its method signatures. A missing `getUser` or a method that takes the wrong number of arguments can go unnoticed until the first lookup. In both cases, the processor sends the client a generic `TApplicationException` with code `INTERNAL_ERROR`. The server log shows the underlying Python error.
+
+The generated code handles argument decoding and result encoding. It cannot tell whether the returned user matches the requested ID. Test both the handler’s business rules and the full call through the generated client. For example, check that `getUser(1).id == 1` and that `getUser(2)` raises `UserNotFound` for the sample data.
 
 ## How a call travels through Thrift
 
@@ -106,6 +120,12 @@ The **protocol** determines how a value becomes bytes. The **transport** determi
 > from user_api.ttypes import User, UserNotFound
 >
 > class UserHandler:
+>     def __init__(self):
+>         self.visits = []
+>
+>     def recordVisit(self, user_id):
+>         self.visits.append(user_id)
+>
 >     def getUser(self, user_id):
 >         if user_id != 1:
 >             raise UserNotFound(id=user_id, message="User not found")
@@ -135,7 +155,9 @@ The **protocol** determines how a value becomes bytes. The **transport** determi
 > try:
 >     for user_id in (1, 2):
 >         try:
->             print(client.getUser(user_id).name)
+>             user = client.getUser(user_id)
+>             print(user.name)
+>             client.recordVisit(user.id)
 >         except UserNotFound as error:
 >             print(error.message, error.id)
 > finally:
@@ -157,7 +179,9 @@ A **declared exception** such as `UserNotFound` means the server replied with a 
 
 A **timeout** leaves the outcome uncertain. The request may still be in progress, or the server may have finished and the reply arrived too late. Retrying a lookup is usually safe. Retrying a write can repeat its effects.
 
-A normal `void` method still sends a reply on completion. With `oneway void recordVisit(1: i64 id)`, the client sends the request and waits for no reply. A successful send gives the caller no confirmation that the server recorded the visit.
+After a successful lookup, the example calls `client.recordVisit(user.id)`. An ordinary `void` call still waits for a reply confirming completion. With **`oneway`**, the client returns after sending the request. The server sends no reply, so the client cannot tell whether the handler appended the ID to `self.visits`.
+
+A `oneway` method must return `void` and cannot declare exceptions with `throws`. The send itself can still fail. Use `oneway` for events where missing a visit is acceptable. If the caller needs confirmation, use a regular call.
 
 ## How to evolve a contract
 
@@ -173,4 +197,4 @@ Suppose the first version of `User` had only `id` and `name`. Version two adds `
 
 - Add new fields as `optional` with fresh IDs. Never reuse a retired ID, since an old reader could interpret the new value as the old field.
 - A `required` field must be present. Adding one can make older messages unreadable, and removing one can break older readers.
-- An unmarked field such as `2: string name` follows Thrift’s default rules. Readers tolerate absence, but how writers treat unset values can vary by language binding. Use `optional` when absence has a specific meaning.
+- An unmarked field such as `1: i64 id` follows Thrift’s default rules. Readers tolerate absence, but how writers treat unset values can vary by language binding. Use `optional` when absence has a specific meaning.
