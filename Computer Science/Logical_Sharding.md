@@ -22,6 +22,8 @@ tags:
 
 A **logical shard** is a group of rows with a stable ID. A routing function assigns each row to a shard, and a **shard map** tells the application which PostgreSQL cluster currently stores it.
 
+![[Pasted image 20261230171613.png | 900]]
+
 ## How a request finds its data
 
 Suppose the application routes users directly to clusters by computing `user_id % cluster_count`. Adding a third cluster changes the route for user `106` from A (`106 % 2 = 0`) to B (`106 % 3 = 1`), even though the data is still on A.
