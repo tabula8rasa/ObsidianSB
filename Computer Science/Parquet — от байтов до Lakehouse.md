@@ -298,8 +298,6 @@ def zigzag_decode(x: int) -> int:
 | BYTE_ARRAY | 4-byte little-endian длина + байты |
 | FIXED_LEN_BYTE_ARRAY | Фиксированное число байтов из type_length |
 
-Это описание PLAIN encoding. Значение, записанное через dictionary или delta, физически выглядит иначе, но после decoding восстанавливается соответствующий physical type.
-
 ## 5.2. Logical types
 
 Physical type отвечает: **какое базовое значение хранится**. Logical annotation отвечает: **как его интерпретировать**.
@@ -316,27 +314,13 @@ Physical type отвечает: **какое базовое значение х�
 | JSON | BYTE_ARRAY |
 | LIST / MAP | Аннотированные group structures, физические листья имеют свои типы |
 
-Примеры:
-
-```text
-DATE(2024-01-01) -> INT32(19723)
-STRING("EU") -> BYTE_ARRAY(45 55)
-DECIMAL(12,2), 123.45 -> unscaled integer 12345, scale 2
-```
-
-Для DECIMAL с byte-array представлением unscaled integer записывается в big-endian two's complement. Для INT32/INT64 PLAIN по-прежнему little endian. Precision ограничивает допустимые физические типы: INT32 — до 9 цифр, INT64 — до 18; FIXED_LEN_BYTE_ARRAY зависит от длины.
-
-TIMESTAMP с `isAdjustedToUTC=true` описывает instant на временной шкале; при `false` — локальное время без привязки к timezone. Исходное название зоны (например, Europe/Berlin) сам logical type не хранит. Arrow может сохранить дополнительную информацию о собственной схеме в key-value metadata. Другие readers не обязаны её использовать.
-
-В спецификации есть legacy `ConvertedType` и более выразительный `LogicalType`; совместимость зависит от поддержки конкретных типов движком.
-
 ## 5.3. Required, optional, repeated
 
 ```text
 message order {
   required int64 id;
   optional binary region (STRING);
-  optional int64 amount;
+  repeated int64 amount;
 }
 ```
 
@@ -345,10 +329,6 @@ message order {
 - REPEATED — может повторяться.
 - Логические LIST и MAP имеют стандартные вложенные схемы, а не произвольный физический массив.
 - Группы не являются самостоятельными chunks: данные записываются в их листовые поля.
-
-Arrow `pa.table(...)` может создать nullable schema даже тогда, когда конкретные массивы не содержат NULL. Для проверки требуется посмотреть реальную Parquet schema.
-
-[Logical Types](https://parquet.apache.org/docs/file-format/types/logicaltypes/)
 
 ---
 
