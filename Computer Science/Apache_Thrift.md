@@ -24,7 +24,7 @@ namespace py user_api
 
 struct User {
     1: i64 id,
-    2: string name,
+    2: required string name,
     3: optional string email
 }
 
