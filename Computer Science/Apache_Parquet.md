@@ -109,25 +109,6 @@ To start reading a chunk, use `dictionary_page_offset` when present, otherwise `
 
 Both `total_compressed_size` and `total_uncompressed_size` include page headers. The uncompressed size measures **encoded** pages before compression. Decoding those pages into an in-memory table can require a different amount of memory.
 
-### Decoding six bytes of a page header
-
-The first six bytes of a sample data page header are `15 00 15 4c 15 42`. Each `0x15` advances the field ID by one and specifies compact type 5, a signed 32-bit integer.
-
-| Bytes | Field | Decoded value |
-| --- | --- | --- |
-| `15 00` | 1 · `type` | 0 (`DATA_PAGE`) |
-| `15 4c` | 2 · `uncompressed_page_size` | 38 bytes |
-| `15 42` | 3 · `compressed_page_size` | 33 bytes |
-
-Thrift encodes signed 16-, 32- and 64-bit integers with ZigZag followed by a variable-length integer. Each byte carries seven payload bits. A set high bit means another byte follows. For nonnegative integers, ZigZag doubles the value, so `0x4c` represents $76 / 2 = 38$.
-
-```python
-def zigzag_decode(x: int) -> int:
-    return (x >> 1) ^ -(x & 1)
-```
-
-Strings and binary fields carry a length followed by bytes. Lists encode their size and element type. A structure ends with `STOP` (zero). The sample continues with a nested page-specific header, so a reader must parse the fields to find the body.
-
 ## Interpreting the schema
 
 A **physical type** determines how a value is represented. A **logical type** tells the reader what that value means. For example, an `INT32` annotated as `DATE` counts days since 1970-01-01.
@@ -272,4 +253,5 @@ A lakehouse table format tracks which files belong to a table snapshot. The quer
 
 Parquet helps a reader eliminate work. It offers no guaranteed logarithmic lookup for an arbitrary column. For a slow query, check which files, row groups, columns and pages the engine actually read.
 
+## Source
 [Apache Parquet project](https://parquet.apache.org)
