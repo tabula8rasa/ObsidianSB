@@ -1,8 +1,7 @@
 ---
-title: "Cross-Origin Resource Sharing (CORS)"
+title: Cross-Origin Resource Sharing (CORS)
 aliases:
-  - "Cross-Origin Resource Sharing"
-  - "кросс-доменные запросы"
+  - Cross-Origin Resource Sharing
 tags:
   - web
   - http
@@ -26,13 +25,13 @@ Three participants are involved in loading the catalog.
 
 The page and the API can run on the same computer and still have different **origins**. An origin consists of a **scheme**, a **host**, and a **port**. All three must match. The path after the port identifies a resource and has no effect on the origin.
 
-| Page | Requested resource | Same origin? |
-| --- | --- | --- |
-| http://127.0.0.1:5501 | http://127.0.0.1:5501/products | Yes. Only the path changes. |
-| http://127.0.0.1:5501 | http://127.0.0.1:8888/products | No. Different port. |
-| http://127.0.0.1:5501 | http://localhost:5501/products | No. Different host name, even on the same machine. |
-| https://shop.example | http://shop.example/products | No. Different scheme. |
-| https://shop.example | https://api.shop.example/products | No. Different subdomain. |
+| Page                  | Requested resource                | Same origin?                                       |
+| --------------------- | --------------------------------- | -------------------------------------------------- |
+| http://127.0.0.1:5501 | http://127.0.0.1:5501/products    | Yes. Only the path changes.                        |
+| http://127.0.0.1:5501 | http://127.0.0.1:8888/products    | No. Different port.                                |
+| http://127.0.0.1:5501 | http://localhost:5501/products    | No. Different host name, even on the same machine. |
+| https://shop.example  | http://shop.example/products      | No. Different scheme.                              |
+| https://shop.example  | https://api.shop.example/products | No. Different subdomain.                           |
 
 The catalog example uses the second row. The page and the API share a host, but the browser treats them as separate origins because their ports differ.
 
