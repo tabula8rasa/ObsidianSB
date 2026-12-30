@@ -18,14 +18,12 @@ if not set -q terminal[1]
 end
 
 python -m venv .venv; or exit 1
-source .venv/bin/activate.fish; or exit 1
-python -m pip install uvicorn fastapi; or exit 1
+.venv/bin/python -m pip install uvicorn fastapi; or exit 1
 
-function start_server --inherit-variable terminal
-    # Terminal daemons may inherit a different working directory and PATH.
-    set -l launch fish -c 'cd "$argv[1]"; or exit 1
-        source .venv/bin/activate.fish; or exit 1
-        exec python $argv[2..]' "$PWD" $argv
+function start_server --inherit-variable terminal --argument-names server
+    # Keep the interactive shell and its virtual environment after Ctrl+C.
+    set -l directory (string escape -- "$PWD")
+    set -l launch fish -i -C "cd $directory; and source .venv/bin/activate.fish; and $server"
 
     switch $terminal
         case konsole
@@ -44,10 +42,10 @@ function start_server --inherit-variable terminal
     disown $last_pid 2>/dev/null
 end
 
-start_server -m uvicorn backend:app --port 8888
-start_server -m http.server 5501
-start_server -m http.server 5502
-start_server -m http.server 5503
+start_server 'python -m uvicorn backend:app --port 8888'
+start_server 'python -m http.server 5501'
+start_server 'python -m http.server 5502'
+start_server 'python -m http.server 5503'
 
 # Wait for all four listeners before opening the pages.
 python -c '
