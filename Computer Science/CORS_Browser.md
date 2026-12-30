@@ -20,6 +20,10 @@ tags:
 
 A page at `https://frontend.com` calls `fetch("https://api.com/users")`. The API can return `200 OK` and the browser can still reject the promise. **Sending a request and letting JavaScript read the response are separate decisions.**
 
+### CORS_Lab in Code_examples
+Run script by `fish start.fish` from the **Code_examples/cors_lab** directory and check browser.
+
+
 ## Follow a request
 
 - **Browser basics** · [[#1. How the browser sends a request|Network stack]] → [[#2. How the browser compares origins|Origin]] → [[#3. What the Same-Origin Policy protects|Same-Origin Policy]]

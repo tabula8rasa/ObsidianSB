@@ -3,70 +3,92 @@
 set -l lab (path resolve (status filename))
 cd (path dirname "$lab"); or exit 1
 
-# Use a new OS window for every server, even if a terminal is already open.
-set -l terminal
-for candidate in konsole gnome-terminal kitty alacritty foot wezterm xfce4-terminal xterm
-    if command -q $candidate
-        set terminal $candidate
-        break
-    end
-end
-
-if not set -q terminal[1]
-    echo "Не найден терминал. Поддерживаются Konsole, GNOME Terminal, Kitty, Alacritty, Foot, WezTerm, Xfce Terminal и XTerm." >&2
-    exit 1
-end
-
 python -m venv .venv; or exit 1
-.venv/bin/python -m pip install uvicorn fastapi; or exit 1
+source .venv/bin/activate.fish; or exit 1
+python -m pip install --quiet --disable-pip-version-check uvicorn fastapi; or exit 1
 
-function start_server --inherit-variable terminal --argument-names server
-    # Keep the interactive shell and its virtual environment after Ctrl+C.
-    set -l directory (string escape -- "$PWD")
-    set -l launch fish -i -C "cd $directory; and source .venv/bin/activate.fish; and $server"
-
-    switch $terminal
-        case konsole
-            konsole --separate -e $launch &
-        case gnome-terminal
-            gnome-terminal --window -- $launch &
-        case kitty foot
-            command $terminal $launch &
-        case wezterm
-            wezterm start --always-new-process -- $launch &
-        case xfce4-terminal
-            xfce4-terminal --window --execute $launch &
-        case alacritty xterm
-            command $terminal -e $launch &
-    end
-    disown $last_pid 2>/dev/null
-end
-
-start_server 'python -m uvicorn backend:app --port 8888'
-start_server 'python -m http.server 5501'
-start_server 'python -m http.server 5502'
-start_server 'python -m http.server 5503'
-
-# Wait for all four listeners before opening the pages.
-python -c '
+exec python -c '
+import signal
 import socket
+import subprocess
+import sys
+import threading
 import time
 import webbrowser
 
 pages = {5501: "all.html", 5502: "none.html", 5503: "part.html"}
-deadline = time.monotonic() + 20
-for port in (8888, *pages):
-    while True:
+frontends = {}
+backend = None
+stop_signal = None
+
+
+def request_stop(signum, frame):
+    global stop_signal
+    stop_signal = signum
+
+
+def wait_for_port(process, port):
+    deadline = time.monotonic() + 20
+    while stop_signal is None and process.poll() is None:
         try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
-                break
+            with socket.create_connection(("127.0.0.1", port), timeout=0.3):
+                return
         except OSError:
             if time.monotonic() >= deadline:
-                raise SystemExit(f"Порт {port} недоступен. Проверьте логи в окне сервера.")
-            time.sleep(0.2)
+                raise SystemExit(f"Порт {port} недоступен.")
+            time.sleep(0.1)
+    if stop_signal is not None:
+        raise SystemExit(128 + stop_signal)
+    if process is backend:
+        raise SystemExit(process.returncode)
+    raise SystemExit(f"Не удалось запустить frontend на порту {port}. Проверьте, свободен ли порт.")
 
-for port, page in pages.items():
-    url = f"http://localhost:{port}/{page}"
-    if not webbrowser.open_new_tab(url):
-        print(f"Не удалось открыть {url}")
+
+def open_pages():
+    for port, page in pages.items():
+        if stop_signal is not None or backend.poll() is not None:
+            return
+        webbrowser.open_new_tab(f"http://localhost:{port}/{page}")
+
+
+def stop(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    signal.signal(sig, request_stop)
+
+try:
+    for port in pages:
+        frontends[port] = subprocess.Popen(
+            [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        wait_for_port(frontends[port], port)
+
+    # Uvicorn shares the calling terminal and receives Ctrl+C directly.
+    backend = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "backend:app", "--port", "8888"]
+    )
+    wait_for_port(backend, 8888)
+    threading.Thread(target=open_pages, daemon=True).start()
+
+    while backend.poll() is None and stop_signal is None:
+        time.sleep(0.1)
+    if stop_signal is not None:
+        raise SystemExit(128 + stop_signal)
+    raise SystemExit(backend.returncode)
+finally:
+    if backend is not None:
+        stop(backend)
+    for process in frontends.values():
+        stop(process)
 '
