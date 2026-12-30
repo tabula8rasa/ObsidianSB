@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frontend A — полный доступ</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 16px; }
+    input { padding: 8px; width: 130px; margin: 4px; }
+    button { padding: 9px 13px; margin: 4px; cursor: pointer; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f1f2f5; color: #222; padding: 16px; border-radius: 8px; min-height: 90px; }
+    .note { padding: 12px; border-left: 4px solid #2b9d68; background: #f1f2f5; color: #222; }
+  </style>
+</head>
+<body>
+  <h1>Frontend A — полный доступ</h1>
+  <p class="note">Разрешены GET, POST, PUT, PATCH, DELETE.</p>
+  <p>Текущий Origin: <strong id="origin"></strong></p>
+  <label>ID <input id="id" type="number" min="1" value="1"></label>
+  <label>Название <input id="name" value="Новый товар"></label>
+  <label>Цена <input id="price" type="number" min="0" value="1000"></label>
+  <div>
+    <button onclick="request('GET', '/products')">GET все</button>
+    <button onclick="request('GET', '/products/' + idValue())">GET по ID</button>
+    <button onclick="request('POST', '/products')">POST создать</button>
+    <button onclick="request('PUT', '/products/' + idValue())">PUT заменить</button>
+    <button onclick="request('PATCH', '/products/' + idValue())">PATCH изменить цену</button>
+    <button onclick="request('DELETE', '/products/' + idValue())">DELETE удалить</button>
+  </div>
+  <h3>Результат fetch()</h3>
+  <pre id="result">Нажми любую кнопку. Ошибки CORS смотри также в DevTools → Console / Network.</pre>
+  <script>
+    const API = 'http://localhost:8888';
+    document.getElementById('origin').textContent = location.origin;
+    const idValue = () => document.getElementById('id').value;
+    const payload = () => ({
+      name: document.getElementById('name').value,
+      price: Number(document.getElementById('price').value)
+    });
+
+    async function request(method, path) {
+      const output = document.getElementById('result');
+      output.textContent = `${method} ${path} → запрос...`;
+      const options = { method };
+      if (['POST', 'PUT', 'PATCH'].includes(method)) {
+        options.headers = { 'Content-Type': 'application/json' };
+        options.body = JSON.stringify(method === 'PATCH' ? { price: payload().price } : payload());
+      }
+      try {
+        const response = await fetch(API + path, options);
+        const text = await response.text();
+        output.textContent = `${method} ${path}
+HTTP ${response.status}
+${text}`;
+      } catch (error) {
+        output.textContent = `${method} ${path}
+${error.name}: ${error.message}
+
+Проверь DevTools → Console. Если сервер запущен, это может быть блокировка CORS.`;
+      }
+    }
+  </script>
+</body>
+</html>

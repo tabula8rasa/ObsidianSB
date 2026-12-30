@@ -1,16 +1,17 @@
 ---
-title: "CORS and the Browser Request Lifecycle"
+title: CORS and the Browser Request Lifecycle
 aliases:
-  - "CORS"
-  - "Cross-Origin Resource Sharing"
-  - "CORS — Origin, SOP, and Browser Security"
-  - "CORS — From Networking Basics to Browser Security"
+  - CORS
+  - Cross-Origin Resource Sharing
+  - CORS — Origin, SOP, and Browser Security
+  - CORS — From Networking Basics to Browser Security
 tags:
   - web
   - http
   - backend
   - security
   - browser
+  - cors
 ---
 
 # CORS and the Browser Request Lifecycle
@@ -535,5 +536,3 @@ Access-Control-Allow-Credentials: true
 ### How to allow several origins
 
 `Access-Control-Allow-Origin` cannot contain a comma-separated list of origins. A server that allows several origins checks the incoming `Origin` and returns the single matching value. When the response depends on that header, the server should use `Vary: Origin` so HTTP caches can distinguish responses for different origins.
-
-**Original note** · [[CORS_Origin_SOP_And_Browser_Security|CORS — From Networking Basics to Browser Security]]
