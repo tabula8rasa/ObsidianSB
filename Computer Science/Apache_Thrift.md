@@ -174,7 +174,3 @@ Suppose the first version of `User` had only `id` and `name`. Version two adds `
 - Add new fields as `optional` with fresh IDs. Never reuse a retired ID, since an old reader could interpret the new value as the old field.
 - A `required` field must be present. Adding one can make older messages unreadable, and removing one can break older readers.
 - An unmarked field such as `2: string name` follows Thrift’s default rules. Readers tolerate absence, but how writers treat unset values can vary by language binding. Use `optional` when absence has a specific meaning.
-
-## References
-
-[Thrift concepts](https://thrift.apache.org/docs/concepts) · [IDL reference](https://thrift.apache.org/docs/idl) · [Type system](https://thrift.apache.org/docs/types.html) · [Python tutorial](https://thrift.apache.org/tutorial/py.html) · [[Apache Thrift|Original Russian note]]
