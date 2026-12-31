@@ -9,7 +9,7 @@ aliases:
   - Pytest Cheat Sheet
 ---
 
-# Pytest — Practical Reference
+# Pytest — Pract# Лекс Фридман Подкастical Reference
 
 > [!abstract] Ментальная модель
 > **Collection → Setup → Call → Teardown → Report.** Pytest обнаруживает тесты, формирует отдельные test items, разрешает зависимости через fixtures, выполняет тесты, освобождает ресурсы и формирует отчёт.
