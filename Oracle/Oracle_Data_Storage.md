@@ -1,68 +1,85 @@
+---
+title: "Oracle Data Storage"
+aliases:
+  - "Oracle Storage Hierarchy"
+  - "Oracle Blocks, Extents, and Segments"
+tags:
+  - oracle
+  - storage
+  - postgresql
+---
+
+# Oracle Data Storage
+
+Oracle stores rows in **data blocks** and allocates blocks to a **segment** in groups called **extents**. A segment can span several datafiles in one tablespace, but each extent fits entirely inside one datafile.
+
+For example, the `ORDERS` table and its `ORDERS_IDX` index can share a file called `users01.dbf`. Each has its own segment and owns different extents in that file.
+
+## What each storage unit represents
+
+| Unit | Role |
+| --- | --- |
+| Tablespace | Logical container for segments. One or more datafiles provide storage for a permanent tablespace such as `USERS`. |
+| Datafile | Physical file, often named with a `.dbf` extension. It holds many blocks and can contain extents from different segments. |
+| Segment | Space allocated to an object such as a heap table, an index, or an individual partition. It consists of one or more extents. |
+| Extent | A run of consecutive blocks in a single datafile allocated to one segment. |
+| Data block | Oracle’s smallest logical storage unit. A common size is 8 KiB, though the size is configurable. |
+| Row piece | The part of a row stored in a block. A single piece can hold the whole row. |
+
 ![[Oracle Storage Hierarchy and PostgreSQL Page Comparison.png|900]]
-## 1. Основные понятия
+## How one table spans two files
 
-| Понятие | Определение |
-|---|---|
-| **Tablespace** | Логический контейнер, которому принадлежат файлы данных и сегменты. |
-| **Datafile** | Физический файл на диске (часто `.dbf`), содержащий блоки данных и extents разных сегментов. |
-| **Segment** | Пространство, выделенное таблице, индексу или отдельной партиции; состоит из extents. |
-| **Extent** | Набор последовательных блоков, выделенных одному сегменту целиком в пределах одного datafile. |
-| **Data Block** | Минимальная логическая единица хранения Oracle; аналог PostgreSQL Page. Часто **8 КБ**, размер настраивается. |
-| **Row / Row Piece** | Строка или её физическая часть, размещённая внутри блока. |
+Follow the **segment** to find which blocks belong to an object. Follow the **datafile** to see where those blocks reside.
 
-**Важно:** `.dbf` — это **datafile**, а не data block. Один файл содержит множество блоков.
+- Logical ownership follows `tablespace → segment → extent → data block → row piece`.
+- Physical placement follows `tablespace → datafile → extent → data block`.
 
-## 2. Иерархия и размещение
-![[Pasted image 20261018150404.png|800]]
 ```text
-TABLESPACE (USERS)
-├── DATAFILE users01.dbf
-│   ├── EXTENT A → сегмент таблицы ORDERS
-│   │   ├── BLOCK 1 (8 КБ)
-│   │   ├── BLOCK 2 (8 КБ)
+USERS tablespace
+├── users01.dbf
+│   ├── Extent A → ORDERS table segment
+│   │   ├── Block 1 (8 KiB)
+│   │   ├── Block 2 (8 KiB)
 │   │   └── ...
-│   └── EXTENT B → сегмент индекса ORDERS_IDX
-│       ├── BLOCK 1 (8 КБ)
+│   └── Extent B → ORDERS_IDX index segment
+│       ├── Block 1 (8 KiB)
 │       └── ...
-└── DATAFILE users02.dbf
-    └── EXTENT C → сегмент таблицы ORDERS
-        ├── BLOCK 1 (8 КБ)
+└── users02.dbf
+    └── Extent C → ORDERS table segment
+        ├── Block 1 (8 KiB)
         └── ...
 ```
 
-Две связанные иерархии:
+The block numbers above count from the start of each extent. Extents A and C belong to the same table segment even though they reside in different files. Extents A and B share a file but belong to different segments.
 
-- **Логическая:** `Tablespace → Segment → Extent → Data Block → Row`.
-- **Физическое размещение:** `Tablespace → Datafile → Extent → Data Block`.
+![[Pasted image 20261018150404.png|800]]
 
-Сегмент может занимать несколько datafiles **одного tablespace**. Каждый extent целиком расположен **в одном datafile**. В одном datafile могут находиться extents разных сегментов.
+*Inside `users01.dbf`, the diagram shows four blocks for the table and three for the index. The small sizes illustrate the layout.*
 
-## 3. Зачем нужен Extent
+## Why Oracle allocates extents
 
-**Extent — единица выделения пространства сегменту.** Когда имеющегося места недостаточно, Oracle выделяет сегменту дополнительный extent.
+When `ORDERS` runs out of usable space, Oracle can allocate extent C in `users02.dbf`. Allocating a group of blocks at once reduces the work needed to track free space.
 
-Пример расчёта: при блоке **8 КБ** extent размером **1 МБ** содержит **128 блоков**. Это иллюстрация, а не фиксированный размер extent.
+Suppose C is 1 MiB and each block is 8 KiB. Oracle allocates **128 blocks** in one operation because $1{,}024 / 8 = 128$. The extent size can vary. Block headers and other metadata take up some of this space.
 
-Такое выделение упрощает управление свободным пространством и уменьшает накладные расходы на его учёт.
+## How Oracle compares with PostgreSQL
 
-## 4. Аналогия с PostgreSQL
+| Question | PostgreSQL | Oracle |
+| --- | --- | --- |
+| What holds rows? | Page | Data block |
+| What sits inside it? | Heap tuple | One or more row pieces |
+| How does storage map to files? | A relation has its own files. | A segment can span datafiles, and multiple segments can share a file. |
+| What corresponds to an Oracle extent? | No direct equivalent in heap storage | A contiguous group of blocks allocated to a segment |
+| How can a query locate a heap row physically? | `ctid` identifies a tuple version. | `ROWID` identifies a row location. |
+| How can a reader see data from before an update? | Older tuple versions remain in the heap until they can be reclaimed. | Oracle uses [[Oracle_MVCC\|undo records to reconstruct an earlier block image]]. |
 
-| PostgreSQL | Oracle |
-|---|---|
-| Page | Data Block |
-| Heap Tuple | Row / Row Piece |
-| Файлы отношения | Datafiles и сегменты (другая организация) |
-| Отдельного аналога extent нет | Extent |
+## Why an empty table can still take time to scan
 
-- В PostgreSQL версии строк при `UPDATE` хранятся в heap; Oracle использует **UNDO** для восстановления предыдущих состояний блоков.
-- Для адресации строки PostgreSQL использует `CTID`, Oracle — `ROWID`.
+The [[Oracle_HWM|high water mark (HWM)]] tracks how far a segment has been used. For a partitioned table, each partition with its own segment has its own HWM.
 
-## 5. Связь с HWM
+- After `DELETE FROM orders`, the table can be empty while its HWM stays in place. A full table scan may still read formatted blocks below that boundary.
+- `TRUNCATE TABLE orders` resets the HWM for the affected table segment.
 
-**HWM (High Water Mark)** — граница ранее использованного пространства **сегмента** (для партиционированной таблицы — соответствующего сегмента партиции).
+To explain a large scan after a deletion, check how much of the segment Oracle may still need to read. The current row count alone cannot tell you that.
 
-- `DELETE` удаляет строки, но не снижает HWM.
-- `TRUNCATE` сбрасывает HWM соответствующего сегмента.
-- Full Table Scan ориентируется на HWM; пустые форматированные блоки ниже границы могут увеличивать объём чтения.
-
-**Итог:** Oracle хранит строки в **Data Blocks**, выделяет пространство сегментам через **Extents**, а физически размещает всё в **Datafiles**, принадлежащих **Tablespace**.
+[[00_Oracle_Index|Oracle interview guide]]
