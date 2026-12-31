@@ -75,5 +75,3 @@ def check_order_storage(store):
     store.save("order-15", 2000)
     assert store.load("order-15") == 2000
 ```
-
-For checks at the service boundary, see [[API_Testing_Types|Types of API Testing]].
