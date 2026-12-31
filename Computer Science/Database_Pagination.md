@@ -121,4 +121,4 @@ Run each read query with `EXPLAIN (ANALYZE, BUFFERS)` in PostgreSQL. Compare sha
 
 ## Source
 
-[Original video on database pagination](https://www.youtube.com/watch?v=Ug-ECKePR-o) (in Russian). The original vault note adds practical guidance on indexes, changing data, and API design.
+[Original video on database pagination](https://www.youtube.com/watch?v=Ug-ECKePR-o) (in Russian)
