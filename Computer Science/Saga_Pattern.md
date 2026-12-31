@@ -16,8 +16,6 @@ tags:
 
 A **saga** breaks a business operation into a sequence of local transactions. Each service commits its own changes. If the workflow cannot finish, the services run **compensating transactions** to undo the effects of completed steps.
 
-Suppose a customer orders the last phone in stock. Inventory reserves it, then the bank declines the payment. How does the phone become available again if Inventory has already committed its transaction?
-
 ## What happens to the order?
 
 Follow order `ord_777` through checkout. Each service owns its own database.
@@ -152,4 +150,4 @@ Sagas were originally designed for long-lived transactions. Splitting the work l
 | How does failure affect earlier work? | An abort rolls back prepared changes. | Compensations address changes already committed. |
 | What can delay other work? | Prepared transactions can hold locks while waiting. | Business reservations can remain active while recovery runs. |
 
-Use one local transaction when a single database owns all the changes. Consider [[Two_Phase_Commit_2PC|Two-Phase Commit]] when all participants support it and must agree on one atomic outcome. Choose a saga when intermediate states are acceptable and the business has a recovery plan for each completed step.
+Use one local transaction when a single database owns all the changes. Consider [[Two_Phase_Commit_2PC|Two-Phase Commit]] when all participants support it and must agree on one atomic outcome. Choose a Saga when intermediate states are acceptable and the business has a recovery plan for each completed step.
