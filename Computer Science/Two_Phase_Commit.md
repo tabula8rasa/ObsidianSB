@@ -90,7 +90,3 @@ Use 2PC when several resources must commit together and all support the protocol
 ![[Pasted image 20260712201848.png]]
 
 The main cost is **blocking**. While Bank B waits, another transaction that needs the same locked account row may also have to wait. A timeout can end the voting phase, but it cannot release a prepared bank from its promise.
-
-## Further reading
-
-[Berkeley CS 186 on distributed transactions](https://cs186berkeley.net/notes/note16/) · [PostgreSQL prepared transactions and locks](https://www.postgresql.org/docs/current/sql-prepare-transaction.html)
