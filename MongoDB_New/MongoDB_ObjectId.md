@@ -133,27 +133,17 @@ The timestamp records **when the identifier was generated**. A client can genera
 
 Store an explicit date such as `createdAt` when the application needs the event time. A custom string or numeric `_id` also lacks ObjectId’s built-in timestamp.
 
-## Driver types
-
-| Language | Class or type |
-| --- | --- |
-| Node.js | `ObjectId` from `mongodb` or `mongoose.Types.ObjectId` |
-| Python | `bson.ObjectId` from PyMongo |
-| Java | `org.bson.types.ObjectId` |
-| C# | `MongoDB.Bson.ObjectId` |
-| Go driver v1 | `go.mongodb.org/mongo-driver/bson/primitive.ObjectID` |
-
 ## Choose between ObjectId and UUID
 
 A universally unique identifier (UUID) is useful when several systems must share an identifier format.
 
-| Property | ObjectId | UUID version 4 |
-| --- | --- | --- |
-| Binary size | 12 bytes | 16 bytes |
-| Timestamp | Whole seconds | None |
-| Ordering by generation time | Approximate | None |
-| Format | Native BSON type | Cross-platform standard |
-| Typical generator | Client driver | Client library |
+| Property                    | ObjectId         | UUID version 4          |
+| --------------------------- | ---------------- | ----------------------- |
+| Binary size                 | 12 bytes         | 16 bytes                |
+| Timestamp                   | Whole seconds    | None                    |
+| Ordering by generation time | Approximate      | None                    |
+| Format                      | Native BSON type | Cross-platform standard |
+| Typical generator           | Client driver    | Client library          |
 
 Choose ObjectId for compact MongoDB identifiers. Choose UUID version 4 for a portable random identifier. UUID versions 1 and 7 also carry timestamps, and version 7 supports time-based sorting.
 
