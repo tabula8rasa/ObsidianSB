@@ -10,7 +10,7 @@ tags:
 ---
 
 # Apache Arrow
-
+![[Pasted image 20270101202423.png|900]]
 **Apache Arrow** defines a common way to lay out columns in memory. Libraries that understand the layout can work on the same data, even when one library is written in Python and another in C++.
 
 ## How much did customers spend?
@@ -116,12 +116,12 @@ For this integer array, `buffers()[0]` holds the validity bitmap and `buffers()[
 
 A sales report might read orders from [[Apache_Parquet|Apache Parquet]], compute totals in Arrow batches, and send the results to another process.
 
-| Task | Format or interface | What happens |
-| --- | --- | --- |
-| Store months of orders | Parquet or [[Apache_ORC|Apache ORC]] | The writer encodes and compresses columns for storage. A reader decodes selected data into memory. |
-| Share a batch between libraries in one process | Arrow C Data Interface | Compatible libraries exchange pointers to buffers and agree on when to release them. |
-| Send batches to another process | Arrow interprocess communication (IPC) stream | The sender writes a schema and a sequence of batches. The receiver can process each batch as it arrives. |
-| Reopen a specific batch later | Arrow IPC file | A footer records batch locations so the reader can jump to a chosen batch. |
+| Task                                           | Format or interface                           | What happens                                                                                             |                                                                                                    |
+| ---------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Store months of orders                         | Parquet or [[Apache_ORC]]                     | The writer encodes and compresses columns for storage. A reader decodes selected data into memory.       |
+| Share a batch between libraries in one process | Arrow C Data Interface                        | Compatible libraries exchange pointers to buffers and agree on when to release them.                     |                                                                                                    |
+| Send batches to another process                | Arrow interprocess communication (IPC) stream | The sender writes a schema and a sequence of batches. The receiver can process each batch as it arrives. |                                                                                                    |
+| Reopen a specific batch later                  | Arrow IPC file                                | A footer records batch locations so the reader can jump to a chosen batch.                               |                                                                                                    |
 
 **Zero-copy applies to a particular step.** A reader can often use uncompressed Arrow IPC buffers directly from a memory-mapped file. Decompressing data or converting strings to Python objects requires additional memory. When estimating the cost of a pipeline, check where the data changes representation.
 
