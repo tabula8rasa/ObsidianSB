@@ -170,7 +170,7 @@ schema_version = ...
 
 ### gRPC
 
-A gRPC remote procedure call (RPC) declares both message types in the service definition alongside the messages in the `.proto` file.
+The [Protobuf schema language](https://protobuf.dev/reference/protobuf/proto3-spec/#service_definition) defines both `service` and `rpc`. Here the `GetUser` method names its request and response types. You can compile this declaration with plain `protoc` even if you never use gRPC.
 
 ```proto
 service UserService {
@@ -179,7 +179,7 @@ service UserService {
 }
 ```
 
-Call the generated client stub directly. It invokes the serializer for you.
+In Python, `protoc --python_out` records the service in the generated module’s descriptor. The [gRPC Python plugin](https://grpc.io/docs/languages/python/generated-code/) generates a client stub and a server interface. Once you have a stub connected to a channel, call its method directly. It invokes the serializer for you.
 
 ```python
 request = GetUserRequest(user_id=100)
@@ -193,7 +193,7 @@ GetUserRequest → Protobuf bytes → gRPC frame → HTTP/2
 
 | Responsibility | Protobuf | gRPC |
 | --- | --- | --- |
-| Contract | Defines message fields and types | Associates each method with request and response types |
+| Contract | Declares messages, services, methods and their request and response types | Uses those declarations to generate client and server code |
 | Data exchange | Encodes and decodes bytes, including offline | Frames and transports unary or streaming calls over HTTP/2 |
 | Destination | Needs no network address | Manages connections through a channel |
 | Application interface | Provides generated message classes | Provides client stubs and server interfaces |
