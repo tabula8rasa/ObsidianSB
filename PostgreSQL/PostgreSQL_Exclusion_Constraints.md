@@ -16,7 +16,7 @@ tags:
 
 An exclusion constraint rejects a pair of rows when **every specified comparison is true**. At least one comparison must yield `FALSE` or `NULL` for the pair to pass.
 
-For a reservation, compare room identifiers with `=` and time ranges with the overlap operator `&&`. Overlapping bookings in different rooms pass. So do adjacent bookings in the same room.
+For a reservation, compare room identifiers with = and time ranges with the overlap operator &&. Overlapping bookings in different rooms pass. So do adjacent bookings in the same room.
 
 Use this pattern inside a table definition.
 

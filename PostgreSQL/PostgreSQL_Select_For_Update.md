@@ -191,67 +191,6 @@ Acquire locks in ascending account ID order in every transfer. If a deadlock sti
 > [!warning] Sort only the lock requests
 > Preserve `from_id` and `to_id` for the debit and credit. Sorting those variables would send both transfers in the same direction.
 
-The Python examples use Psycopg 3. Set `DSN` to the connection string for a scratch database. This helper starts two concurrent calls and passes exceptions back to the caller.
-
-```python
-import time
-from concurrent.futures import ThreadPoolExecutor
-
-import psycopg
-from psycopg import errors
-
-
-def run_parallel(left, right):
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        jobs = [pool.submit(left), pool.submit(right)]
-        return [job.result() for job in jobs]
-```
-
-```python
-def transfer(from_id: int, to_id: int, amount: int = 10, ordered: bool = True):
-    with psycopg.connect(DSN) as conn:
-        first, second = from_id, to_id
-        if ordered and first > second:
-            first, second = second, first          # Order only the locks
-
-        conn.execute("SELECT id FROM accounts WHERE id = %s FOR UPDATE", (first,))
-        time.sleep(0.08)                           # Pause between locks
-        conn.execute("SELECT id FROM accounts WHERE id = %s FOR UPDATE", (second,))
-
-        conn.execute(
-            "UPDATE accounts SET balance = balance - %s WHERE id = %s", (amount, from_id)
-        )
-        conn.execute(
-            "UPDATE accounts SET balance = balance + %s WHERE id = %s", (amount, to_id)
-        )
-
-
-def with_retry(fn, attempts: int = 3):
-    for attempt in range(1, attempts + 1):
-        try:
-            return fn()
-        except errors.DeadlockDetected:            # SQLSTATE 40P01
-            if attempt == attempts:
-                raise
-            print(f"40P01, повтор {attempt}")
-            time.sleep(0.05)
-
-
-# 1) Unordered requests can trigger DeadlockDetected
-# run_parallel(lambda: transfer(1, 2, ordered=False), lambda: transfer(2, 1, ordered=False))
-
-# 2) Retry unordered transfers after a deadlock
-run_parallel(
-    lambda: with_retry(lambda: transfer(1, 2, ordered=False)),
-    lambda: with_retry(lambda: transfer(2, 1, ordered=False)),
-)
-
-# 3) Locking by ID prevents this cycle
-run_parallel(lambda: transfer(1, 2), lambda: transfer(2, 1))
-```
-
-The pauses make an overlap easier to observe. In the ordered example both transfers first request account 1, so one waits before it can hold account 2. With both transfers committed, each account returns to 100.
-
 ## Protect a check followed by an insert
 
 Suppose a fraud prevention rule allows one payment per user in any 60-second window. Two transactions can each count zero recent payments and both insert one. A locking read of matching payment rows cannot help when **no matching row exists**.
@@ -327,34 +266,6 @@ def pay_with_advisory_lock(user_id: int):
 
 At `READ COMMITTED`, the second transaction waits on the key and then runs the count with a fresh statement snapshot that sees the first transaction's commit. Every payment writer must follow the same locking protocol. The example uses `now()`, which reflects transaction start time. Account for that distinction if a long wait could affect the window.
 
-## Keep slow operations outside the lock
-
-Calling an HTTP service, sending email or waiting for user input while holding a row lock delays every conflicting writer. A growing queue can exhaust the connection pool, trigger timeouts and HTTP 500 responses, and increase deadlock risk.
-
-```python
-import requests
-
-GATEWAY = "https://antifraud.example/check"
-
-
-# The row stays locked throughout the HTTP request.
-def charge_bad():
-    with psycopg.connect(DSN) as conn:
-        conn.execute("SELECT id FROM accounts WHERE id = 1 FOR UPDATE")
-        requests.get(GATEWAY, timeout=5)        # Network call inside the transaction
-        conn.execute("UPDATE accounts SET balance = balance - 1 WHERE id = 1")
-
-
-# Call the service first, then start a short transaction.
-def charge_good():
-    requests.get(GATEWAY, timeout=5)
-    with psycopg.connect(DSN) as conn:
-        conn.execute("SELECT id FROM accounts WHERE id = 1 FOR UPDATE")
-        conn.execute("UPDATE accounts SET balance = balance - 1 WHERE id = 1")
-```
-
-Keep only quick database operations and short calculations between the locking read and commit. Move slow work before `BEGIN` or after `COMMIT` when the business rules allow it. These examples illustrate lock duration only. A real application must also validate the fraud check response.
-
 ## Understand ordering after a lock wait
 
 At `READ COMMITTED`, PostgreSQL can order candidate rows before locking them. If another transaction changes a sort key while the query waits, PostgreSQL can return the updated row in its original position without sorting the result again.
@@ -388,28 +299,6 @@ LIMIT 2;
 > Without an inner filter or limit, this workaround locks every job even though the outer query returns only two. Consider the cost on a large table.
 
 At `REPEATABLE READ` or `SERIALIZABLE`, the concurrent change in this example causes a serialization failure (`40001`). Retry the transaction.
-
-## Diagnose blocked sessions
-
-```sql
--- Identify blockers
-SELECT
-    a.pid,
-    a.state,
-    a.wait_event_type,
-    a.wait_event,
-    pg_blocking_pids(a.pid) AS blocked_by,
-    left(a.query, 80)       AS query
-FROM pg_stat_activity a
-WHERE cardinality(pg_blocking_pids(a.pid)) > 0;
-
--- Show waiting requests and advisory locks
-SELECT locktype, relation::regclass, mode, granted, pid
-FROM pg_locks
-WHERE NOT granted OR locktype = 'advisory';
-```
-
-The first query lists waiting processes and the process IDs blocking them. The second shows ungranted lock requests and advisory locks. Match the process IDs to investigate a wait.
 
 ## Error reference
 
