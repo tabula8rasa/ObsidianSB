@@ -122,8 +122,6 @@ Imagine connecting $N$ tools. Supporting every directed pair separately could re
 
 A Python program can call PyArrow (C++) and Polars (Rust) in the same process. Both libraries can access the same memory. The Arrow C Data Interface describes the schema, buffer pointers, and how to release the data safely when the consumer finishes.
 
-**Polars** is the DataFrame library used below. [Apache Polaris](https://polaris.apache.org/) is a separate project that provides a catalog for Apache Iceberg tables.
-
 ### Separate processes can share memory pages
 
 A pointer from one process generally has no meaning in another. Instead, a writer can put Arrow data in shared memory or write an uncompressed Arrow interprocess communication (IPC) file. Several readers can map the same file into their own address spaces. The operating system can share the underlying pages even when the virtual addresses differ.
