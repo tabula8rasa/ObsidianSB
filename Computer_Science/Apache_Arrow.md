@@ -113,6 +113,7 @@ For this integer array, `buffers()[0]` holds the validity bitmap and `buffers()[
 > If you retain two values from a million-row array, the original allocation can remain in memory for as long as the slice exists. When keeping a small result for a long time, copying those values into a new array can save memory.
 
 ## When a shared format matters
+![[Pasted image 20270102111411.png|1200]]
 
 If a single Polars script reads [[Apache_Parquet|Parquet]] or [[Apache_ORC|ORC]], computes a report, and writes it back, you can usually leave the memory layout to Polars. Other columnar layouts also support fast scans. Arrow becomes particularly useful when the next step runs in a different library, process, or service.
 
@@ -122,6 +123,7 @@ Imagine connecting $N$ tools. Supporting every directed pair separately could re
 
 A Python program can call PyArrow (C++) and Polars (Rust) in the same process. Both libraries can access the same memory. The Arrow C Data Interface describes the schema, buffer pointers, and how to release the data safely when the consumer finishes.
 
+![[Pasted image 20270102110953.png|1200]]
 ### Separate processes can share memory pages
 
 A pointer from one process generally has no meaning in another. Instead, a writer can put Arrow data in shared memory or write an uncompressed Arrow interprocess communication (IPC) file. Several readers can map the same file into their own address spaces. The operating system can share the underlying pages even when the virtual addresses differ.
@@ -137,6 +139,7 @@ Suppose a training job fetches ten million rows from a database. A row-oriented 
 The bytes still travel over the network. The saving comes from avoiding conversions such as formatting numbers as JSON text and parsing them back into numbers.
 
 ## Verify buffer sharing between PyArrow and Polars
+![[Pasted image 20270102111222.png|1200]]
 
 Install both libraries with `python -m pip install pyarrow polars`. This example was tested with PyArrow 27.0.0 and Polars 2.2.0. It uses a separate table with one chunk per column and no missing values. It checks both a single Polars Series and the entire DataFrame exported back to Arrow.
 
