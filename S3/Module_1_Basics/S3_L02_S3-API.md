@@ -29,7 +29,15 @@ AWS CLI → метод + URL + заголовки + подпись SigV4
 
 **SigV4** — механизм подписи запроса с использованием Secret Access Key, даты, региона и параметров запроса. Сам секрет не передаётся в HTTP-заголовке как открытый ключ. Подлинность подписи и разрешение на операцию — две отдельные проверки.
 
-**`aws s3`** — высокоуровневые действия (`ls`, `cp`, `sync`), которые могут вызывать несколько API-операций. **`aws s3api`** — прямые вызовы операций (`list-buckets`, `head-bucket`, `put-object`). `--query` в CLI фильтрует уже полученный результат локально; это не серверный поиск S3.
+**`aws s3`** — высокоуровневые действия (`ls`, `cp`, `sync`), которые могут вызывать несколько API-операций. **`aws s3api`** — прямые вызовы операций (`list-buckets`, `head-bucket`, `put-object`). `--query` в CLI фильтрует уже полученный результат локально; это не серверныйpkill
+-x
+waybar
+;
+hyprctl
+dispatch
+exec
+waybar
+error: 3 [string "return hl.dispatch(exec waybar)"]:1: ')' expected near 'waybar' → Note: dispatch in lua is a shorthand for hl.dispatch(...), your syntax might need to be updated. поиск S3.
 
 ## Настройка AWS CLI (fish)
 
